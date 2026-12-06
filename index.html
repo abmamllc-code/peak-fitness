@@ -109,7 +109,10 @@
     <p class="g-kicker">PEAK</p>
     <h1>Who's training?</h1>
     <div class="who-cards" id="whoCards"></div>
-    <button type="button" class="who-trainer" id="whoTrainer">I'm the trainer (Ismail)</button>
+    <button type="button" class="who-card who-ismail" id="whoTrainer">
+      <span class="who-av" aria-hidden="true">Is</span>
+      <span class="who-copy"><b>Ismail</b><span>Trainer</span></span>
+    </button>
     <button type="button" class="switch-link" id="whoCancel" hidden>Cancel</button>
   </div>
 </div>
@@ -120,6 +123,26 @@
     <p class="trainer-note" id="trainerNote"></p>
     <div class="trainer-roster" id="trainerRoster"></div>
     <button type="button" class="switch-link" id="trainerSwitch">Switch person</button>
+  </div>
+</div>
+<div class="trainer-detail" id="trainerDetail" hidden>
+  <div class="trainer-in">
+    <button type="button" class="td-back" id="trainerBack">Back</button>
+    <p class="g-kicker">Adnan</p>
+    <h1>Progress</h1>
+    <p class="td-k" id="tdK">Strength score</p>
+    <div class="td-price"><span id="tdN">—</span></div>
+    <p class="td-chg" id="tdChg"></p>
+    <div id="tdChart"></div>
+    <div class="td-ranges" id="tdRanges">
+      <button type="button" data-td-range="1W">1W</button>
+      <button type="button" data-td-range="1M">1M</button>
+      <button type="button" data-td-range="3M" class="on">3M</button>
+      <button type="button" data-td-range="ALL">ALL</button>
+    </div>
+    <p class="td-h">Holdings</p>
+    <div id="tdHolds"></div>
+    <div id="tdHistory"></div>
   </div>
 </div>
 <div class="who" id="signIn" hidden>
