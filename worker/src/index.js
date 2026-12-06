@@ -153,12 +153,12 @@ async function roster(user, env, request) {
   if (user.role !== 'trainer') return json({ error: 'Trainer only.' }, 403, request, env);
   const rows = await env.DB.prepare(`SELECT users.id, users.name, athlete_state.updated_at, athlete_state.local_date, athlete_state.data_json
     FROM users LEFT JOIN athlete_state ON athlete_state.user_id = users.id
-    WHERE users.role = 'athlete' ORDER BY users.name`).all();
+    WHERE users.id = 'adnan'`).all();
   const athletes = (rows.results || []).map(row => {
     let data = {};
     try { data = row.data_json ? JSON.parse(row.data_json) : {}; } catch (_) {}
     const summary = summarize(data, row.local_date || '');
-    return { id: row.id, name: row.name, updatedAt: row.updated_at || null, ...summary };
+    return { id: row.id, name: row.name, updatedAt: row.updated_at || null, data, ...summary };
   });
   return json({ athletes }, 200, request, env);
 }

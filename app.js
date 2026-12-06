@@ -2142,6 +2142,7 @@ function chooseProfile(id) {
     STORE.profiles[ACTIVE].updatedAt = new Date().toISOString();
   }
   stopRest();
+  closeTrainerDetail();
   STORE.picked = true;
   STORE.activeId = id;
   ACTIVE = id;
@@ -2330,53 +2331,146 @@ function summarizeAthlete(raw) {
     logged: book.points.length > 0 || anyMeal || workouts.length > 0 || !!(last && num(last.value) > 0),
   };
 }
-function localPeople() {
-  return ['adnan', 'adam'].map(id => Object.assign({ id, name: STORE.profiles[id].name }, summarizeAthlete(STORE.profiles[id].data)));
+function localAdnan() {
+  const p = STORE.profiles.adnan;
+  if (!p) return null;
+  return Object.assign({ id: 'adnan', name: p.name || 'Adnan', data: p.data }, summarizeAthlete(p.data));
 }
 function rosterLogged(a) {
   if (!a) return false;
   const meals = a.meals || {};
   return !!(a.streak || meals.done || (a.workouts && a.workouts.length) || a.bodyweight || (a.lastWorkout && a.lastWorkout.sets) || (a.book && a.book.points && a.book.points.length) || (a.strength && a.strength.points && a.strength.points.length));
 }
-const BOOKS = {};
+let TRAINER_DATA = null;
 function trainerCard(a) {
   const meals = a.meals || {};
   const mealLine = meals.total ? meals.done + ' of ' + meals.total + ' meals ticked today' : 'No meals ticked today';
   const list = (a.workouts && a.workouts.length) ? a.workouts : (a.lastWorkout ? [a.lastWorkout] : []);
+  const latest = list[0];
   const setsLabel = n => n === 1 ? '1 set' : (n || 0) + ' sets';
-  const wos = list.map(w => `<li><b>${esc(prettyDate(w.date) || w.date || '')}</b> · ${esc(dayTitle(w.day))} · ${setsLabel(w.sets || 0)} · ${fmtInt(w.volume || 0)} kg</li>`).join('');
-  const bw = a.bodyweight ? `<p>Body weight ${fmt(a.bodyweight.value)} kg${a.bodyweight.date ? ' · ' + esc(prettyDate(a.bodyweight.date)) : ''}</p>` : '';
-  const book = a.book || a.strength || { points: [], lifts: [], change: null, consistency: { sessions: 0, mealsPct: null } };
-  book.who = a.name;
-  BOOKS[a.id] = book;
+  const latestLine = latest
+    ? (prettyDate(latest.date) || latest.date || '') + ' · ' + dayTitle(latest.day) + ' · ' + setsLabel(latest.sets || 0) + ' · ' + fmtInt(latest.volume || 0) + ' kg'
+    : 'No workouts saved';
+  const book = a.book || a.strength || { points: [], lifts: [], change: null };
   const ready = book.points && book.points.length >= 2;
   const n = ready ? fmt(book.points[book.points.length - 1].value, 0) : '—';
   const pct = ready && book.change ? book.change.pct : null;
   const chg = !ready ? 'Two sessions to start' : pct == null ? 'Flat' : chgText(pct);
   const cls = pct == null ? '' : pct >= 0 ? 'up' : 'down';
-  return `<article class="trainer-card"><h2>${esc(a.name)}</h2>
-    <button type="button" class="trainer-tick" data-athlete="${esc(a.id)}"><span class="trainer-tick-copy"><span class="tick-k">Strength score</span><span class="tick-row"><b>${n}</b><span class="tick-chg ${cls}">${chg}</span></span></span>${ready ? sparkSVG(book.points.slice(-12)) : ''}</button>
-    <p>${a.streak ? a.streak + ' day streak' : 'No streak yet'}</p>
-    <p>${mealLine}</p>
-    ${wos ? `<p class="trainer-k">Workouts</p><ul class="trainer-wos">${wos}</ul>` : '<p>No workouts saved</p>'}
-    ${bw}</article>`;
-}
-function quietCard(name, text) {
-  return `<article class="trainer-card"><h2>${esc(name)}</h2><p>${text}</p></article>`;
+  return `<button type="button" class="trainer-card trainer-open" data-open-detail="adnan">
+    <span class="trainer-name">${esc(a.name || 'Adnan')}</span>
+    <span class="trainer-tick"><span class="trainer-tick-copy"><span class="tick-k">Strength score</span><span class="tick-row"><b>${n}</b><span class="tick-chg ${cls}">${chg}</span></span></span>${ready ? sparkSVG(book.points.slice(-12)) : ''}</span>
+    <span class="trainer-line">${a.streak ? a.streak + ' day streak' : 'No streak yet'}</span>
+    <span class="trainer-line">${mealLine}</span>
+    <span class="trainer-line">${esc(latestLine)}</span>
+    <span class="trainer-more">Open progress</span>
+  </button>`;
 }
 function paintLocalRoster() {
   const note = $('#trainerNote'), box = $('#trainerRoster');
   if (!box) return;
-  const people = localPeople();
-  if (!people.some(p => p.logged)) {
-    if (note) { note.hidden = false; note.textContent = 'Nothing to track on this phone yet. Adnan’s and Adam’s progress fills in here once sync is on.'; }
+  const person = localAdnan();
+  TRAINER_DATA = person && person.data ? person.data : null;
+  if (!person || !person.logged) {
+    if (note) { note.hidden = false; note.textContent = 'Adnan’s progress fills in here once sync is on.'; }
     box.innerHTML = '';
     return;
   }
-  if (note) { note.hidden = false; note.textContent = 'Showing what is saved on this phone. The other person’s progress fills in once sync is on.'; }
-  box.innerHTML = people.map(p => p.logged ? trainerCard(p) : quietCard(p.name, 'Nothing on this phone yet. This fills in once sync is on.')).join('');
+  if (note) note.hidden = true;
+  box.innerHTML = trainerCard(person);
+}
+let TD = { range: '3M', key: 'total', book: null };
+function closeTrainerDetail() {
+  const el = $('#trainerDetail');
+  if (el) el.hidden = true;
+}
+function loggedSetLines(sets) {
+  return (sets || []).filter(s => s && (s.done || num(s.weight) > 0 || num(s.reps) > 0)).map(s => {
+    const w = num(s.weight), r = num(s.reps);
+    const wTxt = w % 1 ? fmt(w, 1) : String(Math.round(w));
+    const rTxt = r % 1 ? fmt(r, 1) : String(Math.round(r));
+    if (w > 0 && r > 0) return wTxt + ' kg × ' + rTxt;
+    if (w > 0) return wTxt + ' kg';
+    if (r > 0) return rTxt + ' reps';
+    return 'Ticked';
+  });
+}
+function trainerHistory(data) {
+  const workouts = (data && data.workouts) || {};
+  const sessions = Object.keys(workouts).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().map(date => {
+    const w = workouts[date];
+    if (!w || !Array.isArray(w.exercises)) return '';
+    const blocks = w.exercises.filter(ex => ex && ex.kind !== 'warmup' && ex.kind !== 'down').map(ex => {
+      const lines = loggedSetLines(ex.sets);
+      if (!lines.length) return '';
+      return `<p class="td-ex">${esc(ex.name)}</p><ul class="td-sets">${lines.map(line => `<li>${esc(line)}</li>`).join('')}</ul>`;
+    }).join('');
+    if (!blocks) return '';
+    const title = (prettyDate(date) || date) + (w.day && DAYNAME[w.day] ? ' · ' + DAYNAME[w.day] : '');
+    return `<article class="td-block"><h3>${esc(title)}</h3>${blocks}</article>`;
+  }).join('');
+  const days = (data && data.days) || {};
+  const meals = Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().map(date => {
+    const list = days[date] && Array.isArray(days[date].meals) ? days[date].meals.filter(m => m && m.name) : [];
+    if (!list.some(m => m.done)) return '';
+    const done = list.filter(m => m.done).length;
+    return `<article class="td-block"><h3>${esc((prettyDate(date) || date) + ' · ' + done + ' of ' + list.length)}</h3><ul class="td-meals">${list.map(m => `<li class="${m.done ? 'on' : ''}">${esc(m.name)}</li>`).join('')}</ul></article>`;
+  }).join('');
+  const weights = sortByDate(((data && data.bodyweight) || []).filter(b => b && num(b.value) > 0)).slice().reverse();
+  const bw = weights.map(b => `<li><b>${esc(prettyDate(b.date) || String(b.date).slice(0, 10))}</b> ${esc(fmt(num(b.value)))} kg</li>`).join('');
+  return `<section class="td-sec"><h2>Workouts</h2>${sessions || '<p class="td-empty">No workouts saved</p>'}</section>
+    <section class="td-sec"><h2>Meals</h2>${meals || '<p class="td-empty">No meals ticked</p>'}</section>
+    <section class="td-sec"><h2>Body weight</h2>${bw ? `<ul class="td-bw">${bw}</ul>` : '<p class="td-empty">No weigh-ins</p>'}</section>`;
+}
+function holdRow(key, name, sub, points, value, change, digits) {
+  const pct = points.length >= 2 && change ? change.pct : null;
+  const cls = pct == null ? '' : pct >= 0 ? 'up' : 'down';
+  const pctTxt = pct == null ? (points.length ? 'New' : '—') : chgText(pct);
+  return `<button type="button" class="td-hold${TD.key === key ? ' on' : ''}" data-td-lift="${esc(key)}"><span><b>${esc(name)}</b><span class="sub">${esc(sub)}</span></span>${points.length >= 2 ? sparkSVG(points.slice(-12)) : '<svg class="spark" viewBox="0 0 64 24"></svg>'}<span class="td-hold-n"><strong>${value ? fmt(value, digits) : '—'}</strong><span class="${cls}">${pctTxt}</span></span></button>`;
+}
+function paintTrainerHolds() {
+  const book = TD.book; if (!book || !$('#tdHolds')) return;
+  const pts = book.points || [];
+  let html = holdRow('total', 'Strength score', 'Sum of the main lifts', pts, pts.length ? pts[pts.length - 1].value : 0, book.change, 0);
+  (book.lifts || []).forEach(l => { if (l.points && l.points.length) html += holdRow(l.key, l.name, 'Estimated 1-rep max', l.points, l.value, l.change, 0); });
+  if (book.body) html += holdRow('body', 'Body weight', 'kg', book.body.points, book.body.value, book.body.change, 1);
+  $('#tdHolds').innerHTML = html;
+}
+function paintTrainerChart() {
+  const book = TD.book; if (!book) return;
+  const all = seriesFor(TD.key, book);
+  const shown = rangePoints(all, TD.range, today());
+  if ($('#tdK')) $('#tdK').textContent = titleFor(TD.key, book);
+  const last = all.length ? all[all.length - 1].value : null;
+  if ($('#tdN')) $('#tdN').textContent = last == null ? '—' : fmt(last, TD.key === 'body' ? 1 : 0);
+  const chg = $('#tdChg');
+  if (chg) {
+    chg.className = 'td-chg';
+    if (all.length < 2) chg.textContent = 'Two sessions to start';
+    else if (shown.length < 2 || !(shown[0].value > 0)) chg.textContent = 'Not enough in this range';
+    else {
+      const pct = (shown[shown.length - 1].value - shown[0].value) / shown[0].value * 100;
+      chg.textContent = chgText(pct) + '  ' + TD.range;
+      chg.classList.add(pct >= 0 ? 'up' : 'down');
+    }
+  }
+  if ($('#tdChart')) $('#tdChart').innerHTML = shown.length >= 2 ? chartSVG(shown, TD.key === 'total' ? '' : 'kg') : `<p class="td-empty">${all.length < 2 ? 'Two sessions and this chart starts.' : 'Nothing in this range yet.'}</p>`;
+  $$('#tdRanges button').forEach(b => b.classList.toggle('on', b.dataset.tdRange === TD.range));
+  $$('#tdHolds .td-hold').forEach(b => b.classList.toggle('on', b.dataset.tdLift === TD.key));
+}
+function openTrainerDetail() {
+  const raw = TRAINER_DATA || (STORE.profiles.adnan && STORE.profiles.adnan.data) || {};
+  const data = normalizeAthlete(raw);
+  TD = { range: '3M', key: 'total', book: strengthBook(data, '') };
+  const panel = $('#trainerDetail'); if (!panel) return;
+  panel.hidden = false;
+  panel.scrollTop = 0;
+  paintTrainerChart();
+  paintTrainerHolds();
+  const hist = $('#tdHistory'); if (hist) hist.innerHTML = trainerHistory(data);
 }
 function renderTrainer() {
+  closeTrainerDetail();
   const panel = $('#trainer'); if (!panel) return;
   document.body.classList.add('is-trainer');
   document.body.classList.remove('gate-wait');
@@ -2392,19 +2486,24 @@ async function loadRoster() {
   if (!navigator.onLine) { paintLocalRoster(); return; }
   const data = await api('/api/roster');
   if (!data || !data.athletes) {
-    if (note) { note.hidden = false; note.textContent = 'Can’t reach the server. This fills in once you are back online.'; }
-    const people = localPeople();
-    box.innerHTML = people.some(p => p.logged) ? people.map(p => p.logged ? trainerCard(p) : quietCard(p.name, 'Nothing on this phone yet.')).join('') : '';
+    if (note) { note.hidden = false; note.textContent = 'Can’t reach the server. Adnan’s progress fills in here once you are back online.'; }
+    const person = localAdnan();
+    TRAINER_DATA = person && person.data ? person.data : null;
+    box.innerHTML = person && person.logged ? trainerCard(person) : '';
+    if (person && person.logged && note) note.hidden = true;
     return;
   }
-  const athletes = data.athletes.map(a => Object.assign({}, a, { book: a.strength || null, logged: rosterLogged(a) }));
-  if (!athletes.some(a => a.logged)) {
-    if (note) { note.hidden = false; note.textContent = 'Nothing synced yet. This fills in once Adnan and Adam sign in on their phones.'; }
+  const athletes = data.athletes.filter(a => a && (a.id === 'adnan' || String(a.name || '').toLowerCase() === 'adnan')).map(a => Object.assign({}, a, { book: a.strength || null, logged: rosterLogged(a) }));
+  const person = athletes[0];
+  const local = localAdnan();
+  TRAINER_DATA = person && person.data ? person.data : (local && local.data);
+  if (!person || !person.logged) {
+    if (note) { note.hidden = false; note.textContent = 'Adnan’s progress fills in here once sync is on.'; }
     box.innerHTML = '';
     return;
   }
   if (note) note.hidden = true;
-  box.innerHTML = athletes.map(a => a.logged ? trainerCard(a) : quietCard(a.name, 'Nothing synced yet.')).join('');
+  box.innerHTML = trainerCard(person);
 }
 function rememberOffline() {
   if (!STORE.picked || !ACTIVE || !STORE.profiles[ACTIVE]) return false;
@@ -2475,7 +2574,15 @@ $('#strengthBar').addEventListener('click', () => openMarket(strengthBook(S)));
 $('#mktBack').addEventListener('click', closeMarket);
 $('#mktRanges').addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b) return; MKT.range = b.dataset.range; paintMarket(); });
 $('#mktMore').addEventListener('click', e => { const b = e.target.closest('[data-lift]'); if (!b) return; MKT.key = b.dataset.lift; paintMarket(); });
-$('#trainerRoster').addEventListener('click', e => { const b = e.target.closest('[data-athlete]'); if (!b || !BOOKS[b.dataset.athlete]) return; openMarket(BOOKS[b.dataset.athlete]); });
+$('#trainerRoster').addEventListener('click', e => { if (e.target.closest('[data-open-detail]')) openTrainerDetail(); });
+$('#trainerBack').addEventListener('click', closeTrainerDetail);
+$('#trainerDetail').addEventListener('click', e => {
+  const range = e.target.closest('[data-td-range]');
+  if (range) { TD.range = range.dataset.tdRange; paintTrainerChart(); return; }
+  const lift = e.target.closest('[data-td-lift]');
+  if (lift) { TD.key = lift.dataset.tdLift; paintTrainerChart(); }
+});
+bindChartScrub($('#trainerDetail'));
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 initSync();
 
