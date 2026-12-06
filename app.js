@@ -58,126 +58,132 @@ const SEED_PLAN = () => [
 ].map(m => Object.assign({ id: uid() }, m));
 const SEED_TARGETS = () => ({ kcal: 3000, p: 130, c: 440, f: 80 });
 
-/* Push / Pull / Legs. One pass every four days, so each session carries a full dose for that pattern.
-   Compounds first, then the muscles that grow from extra volume. Rest is longer on the heavy lifts. */
+/* Adnan's Push / Pull / Legs. Order, sets, reps and rest are fixed. */
 const CYCLE = ['push', 'pull', 'legs', 'rest'];
 const DAYNAME = { push: 'Push', pull: 'Pull', legs: 'Legs', rest: 'Rest' };
 const SPLIT = {
-  push: { title: 'PUSH', muscles: 'Chest, shoulders, triceps', line: 'Press first. Then the shoulders and the arms.' },
-  pull: { title: 'PULL', muscles: 'Back, rear delts, biceps', line: 'A heavy pull, then width, thickness and arms.' },
-  legs: { title: 'LEGS', muscles: 'Quads, hamstrings, glutes, calves, core', line: 'Squat, hinge, then the legs and the trunk.' },
+  push: { title: 'PUSH', muscles: 'Chest, shoulders, biceps', line: 'Incline press and chest, then shoulders and biceps.' },
+  pull: { title: 'PULL', muscles: 'Back, triceps, rear delts', line: 'Pulls first. Then triceps and rear delts.' },
+  legs: { title: 'LEGS', muscles: 'Quads, hamstrings, adductors, calves', line: 'Press and hinge, then the legs and calves.' },
 };
 const EX = (name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes, easier, harder, alias) =>
   ({ name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes, easier, harder, alias: alias || [] });
 const LIB = {
-  bench: EX('Barbell Bench Press', 4, 8, '6–8', 180, 'Chest, front delts, triceps', 'bench',
-    ['Lie on the bench, feet flat, eyes under the bar. Grip just outside the shoulders and pull the shoulder blades down into the bench.', 'Unrack, lower the bar to the lower chest, and press up until the arms are straight. Keep the wrists stacked over the elbows.', 'Breathe in on the way down and drive the breath out as you press.'],
-    ['Shoulder blades stay pinched.', 'Bar path is a slight arc, not straight out over the face.', 'Heels stay down.'],
-    ['Bouncing the bar off the chest.', 'Flaring the elbows straight out.', 'Lifting the hips to finish the rep.'],
-    'Dumbbell bench press, or a machine chest press.', 'Pause for a second on the chest, or add a fifth set.'),
-  ohp: EX('Seated Overhead Press', 3, 8, '6–8', 180, 'Shoulders, triceps', 'ohp',
-    ['Sit tall on a bench with a backrest, feet flat. Hold the bar on the front of the shoulders, elbows slightly in front of the bar.', 'Press it overhead until the biceps are by the ears, then lower it under control to the shoulders.', 'Breath in at the bottom, brace, and breathe out as the bar passes the head.'],
-    ['Ribs stay down. Don’t lean back to make the lift a chest press.', 'Head comes through at the top so the bar sits over the shoulders.', 'Grip is just outside the shoulders.'],
-    ['Overarching the lower back.', 'Pressing the bar out in front of you.', 'Cutting the range short of lockout.'],
-    'Seated dumbbell press.', 'Stand up and press from the rack, or slow the lowering to three seconds.'),
-  incline: EX('Incline Dumbbell Press', 3, 10, '8–10', 120, 'Upper chest, front delts', 'incline',
-    ['Set the bench around 30 degrees. Dumbbells start just outside the upper chest, palms facing forward.', 'Press up and slightly in until the arms are straight, then lower until you feel a stretch across the chest.', 'Breathe in as the weights come down and out as you press.'],
-    ['Keep the same angle the whole set. Don’t turn it into a flat press.', 'Elbows stay about 45 degrees from the body.', 'Control the bottom. Don’t crash the bells down.'],
-    ['Bench too steep, so the shoulders take over.', 'Bells drifting toward the face.', 'Bouncing out of the bottom.'],
-    'Incline machine press, or a lighter pair of bells.', 'Pause at the bottom, or a slower lowering.', ['Smith Machine Incline Bench Press']),
-  raise: EX('Dumbbell Lateral Raise', 3, 15, '12–15', 75, 'Side delts', 'raise',
-    ['Stand tall, bells at your sides, a soft bend in the elbows.', 'Raise the arms out to just below shoulder height, leading with the elbows, then lower slowly.', 'Breathe out as you lift and in as you lower. Keep the body still.'],
-    ['Think about lifting the elbows, not the hands.', 'Stop just before the traps shrug.', 'A little bend in the elbow stays fixed.'],
-    ['Swinging from the hips.', 'Shrugging the shoulders to the ears.', 'Going so heavy the arms bend and it becomes a press.'],
-    'Cable lateral raise, one arm at a time.', 'Hold the top for a second, or add a fourth set.', ['Cable Lateral Raise']),
-  pushdown: EX('Cable Triceps Pushdown', 3, 12, '10–12', 75, 'Triceps', 'pushdown',
-    ['Stand at a high cable with a rope or bar. Elbows pinned to the ribs, shoulders down.', 'Straighten the elbows until the arms are locked, then let the handle come back until the forearms are just past parallel.', 'Breathe out as you push down and in as it returns.'],
-    ['Only the elbow moves.', 'Squeeze at the bottom without the shoulders rolling forward.', 'Body stays upright.'],
-    ['Letting the elbows drift forward.', 'Leaning over the cable to use bodyweight.', 'Stopping short of straight arms.'],
-    'A band pushdown, or a lighter pin.', 'A rope, spreading the ends at the bottom, or a slower return.', ['Cable Rope Tricep Extension', 'Barbell Skullcrusher']),
-  oht: EX('Overhead Triceps Extension', 3, 12, '10–12', 75, 'Triceps', 'oht',
-    ['Sit or stand and hold one dumbbell overhead in both hands, elbows pointing forward.', 'Bend the elbows and lower the bell behind the head, then straighten the arms.', 'Breathe in on the way down and out as you straighten.'],
-    ['Elbows stay narrow. Don’t let them flare wide.', 'Ribs stay down so the lower back doesn’t arch.', 'Full stretch at the bottom, full lockout at the top.'],
-    ['Flaring the elbows and turning it into a shoulder move.', 'Arching to heave the weight up.', 'Dropping the bell onto the neck.'],
-    'A cable overhead extension, or a lighter bell.', 'One arm at a time, or a pause in the stretch.'),
-  dead: EX('Barbell Deadlift', 3, 5, '5', 180, 'Back, glutes, hamstrings', 'dead',
-    ['Feet under the hips, bar over the mid-foot. Hinge down, grip just outside the legs, chest up, back flat.', 'Push the floor away and stand tall. The bar stays against the legs. Lower it by pushing the hips back.', 'Big breath and a brace before you pull. Breathe out as you stand, then reset the brace for the next rep.'],
-    ['Bar stays close the whole way.', 'Hips and shoulders rise together.', 'Lock out by squeezing the glutes, not by leaning back.'],
-    ['Rounding the lower back.', 'Jerking the bar off the floor.', 'Bouncing the plates between reps.'],
-    'Trap-bar deadlift, or a rack pull from the knee.', 'A pause just off the floor, or a heavier set of 3.'),
-  pulldown: EX('Lat Pulldown', 3, 10, '8–10', 120, 'Lats, biceps', 'pull',
-    ['Sit with the thighs anchored. Take a grip a little wider than the shoulders and start with the arms straight.', 'Pull the bar to the upper chest, driving the elbows down and in, then let it rise until the arms are straight.', 'Breathe out as you pull and in as the bar goes up.'],
+  smith: EX('Smith Machine Incline Bench Press', 2, 8, '8', 180, 'Upper chest, front delts, triceps', 'smith',
+    ['Set the bench to about 30 degrees. Grip the bar just outside the shoulders and pull the shoulder blades down.', 'Lower the bar to the upper chest, then press up until the arms are straight.', 'Breathe in on the way down and out as you press.'],
+    ['Feet flat. Back and head stay on the pad.', 'Elbows about 45 degrees from the body.', 'The Smith bar stays on its rails. You only press and lower.'],
+    ['Bench too steep, so the shoulders take over.', 'Bouncing the bar off the chest.', 'Lifting the hips to finish the rep.'],
+    'A higher seat, or a lighter load.', 'Pause on the chest, or slow the lowering to three seconds.', ['Smith Incline Bench Press']),
+  fly: EX('Machine Seated Chest Fly', 2, 8, '8', 180, 'Chest', 'fly',
+    ['Sit tall, handles or pads at chest height, elbows softly bent.', 'Open until you feel a stretch across the chest, then bring the handles together.', 'Breathe out as you close, and in as you open.'],
+    ['The bend in the elbows stays the same the whole rep.', 'Squeeze the chest at the front, not the hands.', 'Shoulders stay down.'],
+    ['Straightening the arms and turning it into a press.', 'Bouncing at the stretch.', 'Shrugging to move the weight.'],
+    'A smaller range, or a lighter pin.', 'A one-second squeeze when the handles meet.', ['Pec Deck', 'Butterfly']),
+  dip: EX('Dip', 2, 8, '8', 180, 'Chest, front delts, triceps', 'dip',
+    ['Hands on the bars, shoulders down, chest tall. Lean slightly forward.', 'Lower until the upper arms are about parallel with the floor, then press back up.', 'Breathe in on the way down and out as you press.'],
+    ['Elbows stay back, not flared straight out.', 'Control the bottom. Don’t drop into it.', 'Lock out at the top without shrugging.'],
+    ['Dropping into the bottom.', 'Shoulders rolling forward.', 'Half reps that never reach parallel.'],
+    'An assisted dip, or a smaller range.', 'A slow lower, or a pause at the bottom.', ['Dips', 'Chest Dip']),
+  latraise: EX('Cable Lateral Raise', 3, 8, '8', 180, 'Side delts', 'latraise',
+    ['Stand side-on to a low cable, the handle in the outside hand, arm across the body.', 'Raise the arm out to just below shoulder height, then lower slowly.', 'Breathe out as you lift and in as you lower.'],
+    ['Lead with the elbow.', 'The body stays still. Don’t rock.', 'Stop before the shoulder shrugs.'],
+    ['Swinging from the hips.', 'Shrugging the shoulder to the ear.', 'Bending the arm more as the set gets hard.'],
+    'A lighter pin, or a seated cable raise.', 'A pause at the top.', ['Cable Lateral Raises']),
+  preacher: EX('Machine Preacher Curl', 3, 8, '8', 180, 'Biceps', 'preacher',
+    ['Upper arms on the pad, armpits snug to the top of it.', 'Start with the arms nearly straight and curl until the biceps are short, then lower under control.', 'Breathe out as you curl and in as you lower.'],
+    ['The arms stay on the pad.', 'Don’t swing the body to start the rep.', 'A full stretch at the bottom, without snapping the elbows.'],
+    ['Lifting the arms off the pad.', 'Dropping the weight at the bottom.', 'Cutting the range short.'],
+    'A lighter pin.', 'A slower lower, or a pause at the bottom.', ['Preacher Curl', 'Machine Preacher Curls']),
+  pulldown: EX('Wide Grip Lat Pulldown', 2, 8, '8', 180, 'Lats, biceps', 'pulldown',
+    ['Sit with the thighs anchored. Take a wide grip and start with the arms straight.', 'Pull the bar to the upper chest, driving the elbows down and in, then let it rise until the arms are straight.', 'Breathe out as you pull and in as the bar goes up.'],
     ['Chest stays tall. Don’t lean back to swing.', 'Think elbows to the hips, not hands to the chest.', 'A slight pause when the bar meets the chest.'],
     ['Yanking with the lower back.', 'Pulling the bar behind the head.', 'Half reps that never straighten the arms.'],
-    'A band pulldown, or an assisted pull-up.', 'Pull-ups, or a slower return.', ['Wide Grip Lat Pulldown']),
-  row: EX('Seated Cable Row', 3, 10, '8–10', 120, 'Mid back, lats, biceps', 'row',
+    'A band pulldown, or a lighter pin.', 'A slower return, or a pause at the chest.', ['Lat Pulldown', 'Wide-Grip Lat Pulldown']),
+  tbar: EX('T-Bar Row', 2, 8, '8', 180, 'Mid back, lats', 'tbar',
+    ['Stand over the bar and hinge until the back is flat and the chest is up.', 'Pull the handle to the lower chest, squeeze, then lower until the arms are straight.', 'Breathe out as you pull and in as you lower.'],
+    ['The bar stays close to the body.', 'The hinge stays the same the whole set.', 'Don’t jerk the weight up with the lower back.'],
+    ['Standing up as you pull.', 'Rounding the back.', 'Half reps that never reach the chest.'],
+    'A chest-supported T-bar, or less weight.', 'A pause at the chest.', ['T Bar Row', 'T-Bar Row with Handle']),
+  cablerow: EX('Cable Seated Row', 2, 8, '8', 180, 'Mid back, lats, biceps', 'cablerow',
     ['Sit tall, knees soft, arms straight in front of you. Shoulders down before you pull.', 'Pull the handle to the lower ribs, squeeze the shoulder blades, then reach forward again.', 'Breathe out as you pull and in as you reach.'],
-    ['Torso stays still. The arms do the work.', 'Don’t shrug as the handle comes in.', 'Full reach at the front of every rep.'],
+    ['The torso stays still. The arms do the work.', 'Don’t shrug as the handle comes in.', 'A full reach at the front of every rep.'],
     ['Rocking back and forth to use momentum.', 'Pulling so high it becomes a shrug.', 'Cutting the reach short.'],
-    'A chest-supported machine row.', 'Pause the squeeze for a second, or a slower reach.', ['Cable Seated Row', 'T-Bar Row']),
-  face: EX('Face Pull', 3, 15, '12–15', 75, 'Rear delts, upper back', 'face',
-    ['Set a rope at face height. Take an end in each hand and step back until the arms are straight.', 'Pull the rope toward the face, hands finishing beside the ears, then return slowly.', 'Breathe out as you pull. Keep the ribs down.'],
-    ['Elbows stay high, about in line with the shoulders.', 'Finish by rotating the hands back, so the rear delts join in.', 'Light enough that the shoulders don’t shrug.'],
-    ['Using so much weight the lower back leans.', 'Dropping the elbows and turning it into a row.', 'Rushing the return.'],
-    'Band face pull.', 'A slower three-second return.', ['Machine Seated Single Arm Reverse Fly']),
-  curl: EX('Dumbbell Curl', 3, 12, '8–12', 75, 'Biceps', 'curl',
-    ['Stand tall, bells at your sides, palms forward, elbows under the shoulders.', 'Curl until the biceps are fully shortened, then lower until the arms are straight.', 'Breathe out as you curl and in as you lower. Keep the body still.'],
-    ['Elbows stay pinned. They can drift a little forward at the top, not back.', 'Full stretch at the bottom.', 'Squeeze without swinging.'],
-    ['Rocking the hips to throw the weight up.', 'Elbows travelling forward into a front raise.', 'Dropping the bells at the bottom.'],
-    'Cable curl, or seated so you can’t swing.', 'Alternate arms, or a slower lowering.', ['Machine Preacher Curl']),
-  hammer: EX('Hammer Curl', 2, 12, '10–12', 75, 'Biceps, brachialis', 'hammer',
-    ['Same stance as a curl, but the palms face each other.', 'Curl without twisting the wrists, then lower to straight arms.', 'Breathe out on the way up and in on the way down.'],
-    ['Thumbs stay up the whole rep.', 'Elbows stay close to the ribs.', 'Control the bottom.'],
-    ['Swinging.', 'Turning the palms up halfway through.', 'Cutting the range short.'],
-    'A lighter pair, or one arm at a time.', 'Pause at the top, or add a third set.'),
-  squat: EX('Barbell Back Squat', 4, 8, '6–8', 180, 'Quads, glutes', 'squat',
-    ['Bar on the upper back, feet about shoulder width, toes slightly out. Big breath, brace, then sit down between the hips.', 'Go to at least parallel, knees tracking over the toes, then stand by driving the floor away.', 'Hold the brace on the way down. Breathe out as you pass the hard part on the way up, then brace again.'],
-    ['Chest stays up and the heels stay down.', 'Knees follow the toes. They can travel forward.', 'Own the bottom. Don’t collapse into it.'],
-    ['Knees caving in.', 'Heels lifting.', 'Good-morning the bar up, hips shooting back while the chest drops.'],
-    'Goblet squat, or a leg press.', 'Pause for a second in the hole, or add a fifth set.'),
-  rdl: EX('Romanian Deadlift', 3, 10, '8–10', 150, 'Hamstrings, glutes', 'rdl',
-    ['Hold the bar at the hips, feet under the hips, knees softly bent.', 'Push the hips back and slide the bar down the thighs until the hamstrings are loaded, then stand by driving the hips forward.', 'Breathe in as you hinge and out as you stand.'],
-    ['Bar stays against the legs.', 'Back stays flat. The movement is the hips, not a squat.', 'Stop when the hips can’t go back any further without the back rounding.'],
-    ['Turning it into a squat by bending the knees too much.', 'Rounding the back to touch the floor.', 'Bouncing out of the bottom.'],
-    'Dumbbell Romanian deadlift.', 'A slower lowering, or a pause just below the knee.', ['Barbell Straight Leg Deadlift']),
-  press: EX('Leg Press', 3, 12, '10–12', 120, 'Quads, glutes', 'legpress',
-    ['Sit in the machine with the feet about shoulder width on the platform, slightly turned out. Lower until the knees are around 90 degrees.', 'Press until the legs are straight without locking hard, then lower again.', 'Breathe in as the sled comes down and out as you press.'],
+    'A lighter pin.', 'A pause at the ribs, or a slower reach.', ['Seated Cable Row', 'Seated Cable Rows']),
+  rope: EX('Cable Rope Tricep Extension', 2, 8, '8', 180, 'Triceps', 'rope',
+    ['Clip two ropes to the high cable, one in each hand. Elbows pinned to the ribs.', 'Straighten the arms and let the hands travel apart at the bottom, then return until the forearms are just past parallel.', 'Breathe out as you push down and in as the ropes come back.'],
+    ['Two ropes, not one, so each hand can travel further and the range is longer.', 'Only the elbows move.', 'Squeeze at the bottom with the hands apart.'],
+    ['Using one rope, which shortens the range.', 'Letting the elbows drift forward.', 'Leaning over the cable to use bodyweight.'],
+    'A lighter pin.', 'A pause at the bottom with the hands apart.', ['Rope Tricep Extension', 'Triceps Pushdown']),
+  skull: EX('Barbell Skullcrusher', 2, 8, '8', 90, 'Triceps', 'skull',
+    ['Lie on a bench with the bar over the shoulders and the arms straight.', 'Bend only the elbows and lower the bar toward the forehead, then press it back up.', 'Breathe in as the bar comes down and out as you press.'],
+    ['Upper arms stay still, pointing at the ceiling.', 'Elbows don’t flare wide.', 'Control the bottom. Don’t bounce the bar off the head.'],
+    ['Moving the shoulders so it becomes a press.', 'Flaring the elbows.', 'Dropping the bar onto the forehead.'],
+    'An EZ bar, or less weight.', 'Lower toward the top of the head for a longer range.', ['Skullcrusher', 'EZ-Bar Skullcrusher', 'Skull Crusher']),
+  revfly: EX('Machine Seated Single Arm Reverse Fly', 2, 8, '8', 90, 'Rear delts, upper back', 'revfly',
+    ['Sit at the reverse fly, chest on the pad, one arm in front of you.', 'Open the arm out to the side until it is in line with the shoulder, then return slowly. Finish the arm, then do the other.', 'Breathe out as you open and in as the arm comes back.'],
+    ['Lead with the elbow.', 'Don’t shrug.', 'A light squeeze when the arm is out to the side.'],
+    ['Using the lower back to swing.', 'Turning it into a row.', 'Going so heavy the arm never reaches the shoulder.'],
+    'Both arms together on a lighter pin.', 'A pause with the arm out to the side.', ['Reverse Fly', 'Rear Delt Fly']),
+  legpress: EX('Angled Machine Leg Press', 2, 8, '8', 180, 'Quads, glutes', 'legpress',
+    ['Sit in the angled press, feet about shoulder width on the platform, slightly turned out.', 'Lower until the knees are around 90 degrees, then press until the legs are straight without locking hard.', 'Breathe in as the sled comes down and out as you press.'],
     ['Lower back stays against the pad.', 'Knees track over the toes.', 'Don’t bounce the stoppers at the bottom.'],
-    ['Letting the hips tuck under and the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
-    'A narrower, lighter setting, or a goblet squat.', 'Feet lower on the platform to bias the quads, or a pause at the bottom.', ['Angled Machine Leg Press']),
-  curlleg: EX('Seated Leg Curl', 3, 12, '10–12', 75, 'Hamstrings', 'legcurl',
+    ['Letting the hips tuck and the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
+    'A lighter sled, or feet higher on the platform.', 'Feet lower on the platform, or a pause at the bottom.', ['Leg Press']),
+  sldl: EX('Barbell Straight Leg Deadlift', 2, 8, '8', 180, 'Hamstrings, glutes', 'sldl',
+    ['Feet under the hips, bar at the thighs, knees almost straight.', 'Hinge and slide the bar down the legs until the hamstrings are loaded, then stand by driving the hips forward.', 'Breathe in as you hinge and out as you stand.'],
+    ['Knees stay softly straight. They don’t bend into a squat.', 'Back stays flat. The bar stays on the legs.', 'Stop when the hips can’t go back any further without the back rounding.'],
+    ['Rounding to touch the floor.', 'Turning it into a squat.', 'Bouncing out of the bottom.'],
+    'A shorter range, or less weight.', 'A pause just below the knees.', ['Stiff-Legged Barbell Deadlift', 'Stiff Leg Deadlift', 'Straight Leg Deadlift']),
+  legext: EX('Machine Seated Leg Extension', 2, 8, '8', 180, 'Quads', 'legext',
+    ['Sit tall, the pad on the lower shins, knees in line with the machine’s pivot.', 'Straighten the knees, squeeze, then lower until the knees are bent again.', 'Breathe out as you straighten and in as you lower.'],
+    ['Don’t swing the stack.', 'Hips stay down on the seat.', 'Control the lower. Don’t drop the weight.'],
+    ['Kicking the weight up.', 'Lifting the hips off the seat.', 'Cutting the bend short.'],
+    'A lighter pin.', 'A pause with the legs straight.', ['Leg Extension', 'Leg Extensions']),
+  legcurl: EX('Machine Seated Leg Curl', 2, 8, '8', 180, 'Hamstrings', 'legcurl',
     ['Sit with the pad on the back of the ankles and the thighs supported. Start with the legs nearly straight.', 'Curl the heels under the seat, squeeze, then let the weight return until the knees are almost straight.', 'Breathe out as you curl and in as the legs straighten.'],
-    ['Hips stay down. Don’t lift them to cheat the pad.', 'Squeeze at the shortest point.', 'Full stretch at the start of each rep.'],
-    ['Using momentum and swinging the stack.', 'Cutting the stretch short.', 'Letting the hips rise off the seat.'],
-    'A lighter pin, or a lying leg curl.', 'A two-second squeeze at the bottom.', ['Machine Seated Leg Curl']),
-  calf: EX('Standing Calf Raise', 4, 12, '10–15', 60, 'Calves', 'calf',
-    ['Stand on the edge of a step or in the machine, balls of the feet on the platform, heels free.', 'Drop the heels until you feel a stretch, then rise as high as you can and pause.', 'Breathe out as you rise. Move slowly enough that you can’t bounce.'],
-    ['The pause at the top is the work.', 'Knees stay almost straight.', 'Full stretch at the bottom of every rep.'],
+    ['Hips stay down. Don’t lift them to cheat the pad.', 'Squeeze at the shortest point.', 'A full stretch at the start of each rep.'],
+    ['Swinging the stack.', 'Cutting the stretch short.', 'Letting the hips rise off the seat.'],
+    'A lighter pin.', 'A two-second squeeze at the bottom.', ['Seated Leg Curl']),
+  adduct: EX('Machine Seated Hip Adduction', 2, 8, '8', 180, 'Adductors', 'adduct',
+    ['Sit tall, pads on the insides of the knees, legs open.', 'Squeeze the legs together, then let them open again under control.', 'Breathe out as you squeeze and in as the legs open.'],
+    ['Sit tall. Don’t lean to one side.', 'A short squeeze when the legs meet.', 'The return is slow. Don’t let the stack yank the legs open.'],
+    ['Using momentum.', 'A range so small the inner thighs never work.', 'Pulling with the hands.'],
+    'A lighter pin, or a smaller range.', 'A pause when the legs meet.', ['Thigh Adductor', 'Hip Adduction']),
+  calf: EX('Machine Standing Calf Raise', 2, 8, '8', 180, 'Calves', 'calf',
+    ['Stand in the machine, balls of the feet on the platform, heels free.', 'Drop the heels until you feel a stretch, then rise as high as you can and pause.', 'Breathe out as you rise. Move slowly enough that you can’t bounce.'],
+    ['The pause at the top is the work.', 'Knees stay almost straight.', 'A full stretch at the bottom of every rep.'],
     ['Bouncing.', 'Bending the knees and using the quads.', 'A tiny range of motion.'],
-    'Seated calf raise, or two feet if one is too hard.', 'One leg at a time, or a slower lower.', ['Machine Standing Calf Raise']),
-  crunch: EX('Cable Crunch', 3, 12, '10–15', 60, 'Abs', 'crunch',
-    ['Kneel at a high cable, rope beside the ears, hips fixed.', 'Curl the ribs toward the hips, then return until the torso is tall again. The hips don’t sit back.', 'Breathe out hard as you crunch and in as you rise.'],
-    ['The movement is a curl of the spine, not a hip hinge.', 'Keep the rope beside the head so the neck stays quiet.', 'Pause for a moment in the curl.'],
-    ['Sitting back onto the heels and turning it into a squat.', 'Yanking with the arms.', 'Rushing so the abs never hold the weight.'],
-    'A bodyweight crunch, or a dead bug.', 'Hold the curl for two seconds, or add a fourth set.'),
+    'Two feet if one is too hard, or a lighter load.', 'One leg at a time, or a slower lower.', ['Standing Calf Raise', 'Standing Calf Raises']),
 };
 const WARM = {
-  push: ['3 minutes easy on a bike, or a brisk walk.', 'Arm circles, 10 each way, then 10 band pull-aparts or wall slides if you have a band.', 'Two easy sets of the bench press with an empty bar, 8 reps. Stop well short of hard.'],
-  pull: ['3 minutes easy on a bike, or a brisk walk.', 'Arm swings, then 15 band pull-aparts or light face pulls.', 'Two easy sets of the deadlift with an empty bar, 5 reps. Brace, and don’t chase speed.'],
-  legs: ['3 minutes easy on a bike, or a brisk walk.', '10 bodyweight squats, then 10 hip hinges with your hands on your hips.', 'Two easy sets of the squat with an empty bar, 8 reps. Smooth, full range.'],
+  push: ['3 minutes easy on a bike, or a brisk walk.', 'Arm circles, 10 each way, then 10 band pull-aparts or wall slides if you have a band.', 'Two easy sets on the Smith incline press with a light load, 8 reps. Stop well short of hard.'],
+  pull: ['3 minutes easy on a bike, or a brisk walk.', 'Arm swings, then 15 band pull-aparts or light face pulls.', 'Two easy sets of the lat pulldown with a light load, 8 reps. Don’t lean back.'],
+  legs: ['3 minutes easy on a bike, or a brisk walk.', '10 bodyweight squats, then 10 hip hinges with your hands on your hips.', 'Two easy sets on the leg press with a light load, 8 reps. Smooth, and don’t lock the knees.'],
 };
 const DOWN = {
-  push: [['Chest', 'Doorway chest stretch, 30 seconds each side. Elbow at shoulder height, step through gently.'], ['Triceps', 'Overhead triceps stretch, 30 seconds each arm. Elbow points up, ribs stay down.'], ['Shoulder', 'Cross-body shoulder stretch, 30 seconds each arm. Pull the arm across the chest, shoulder down.']],
-  pull: [['Lats', 'Hang from a bar, or hold a doorway overhead, 30 seconds. Let the shoulders rise and the ribs drop.'], ['Chest and back', 'Clasp the hands behind you and open the chest, 30 seconds. Then round the upper back and reach forward, 30 seconds.'], ['Biceps', 'Arm straight, palm on a wall, thumb down, turn the body away, 30 seconds each side.']],
-  legs: [['Quads', 'Standing quad stretch, 30 seconds each side. Knees together, hips pushed slightly forward.'], ['Hamstrings', 'Hinge and reach toward the toes with a flat back, 30 seconds. Soft knees are fine.'], ['Calves', 'Hands on a wall, one heel down, knee straight, 30 seconds each side. Then a second 30 with the knee softly bent.']],
+  push: [['Chest', 'Doorway chest stretch, 30 seconds each side. Elbow at shoulder height, step through gently.'], ['Biceps', 'Arm straight, palm up on a bench or wall, turn the body away, 30 seconds each side.'], ['Shoulder', 'Cross-body shoulder stretch, 30 seconds each arm. Pull the arm across the chest, shoulder down.']],
+  pull: [['Lats', 'Hang from a bar, or hold a doorway overhead, 30 seconds. Let the shoulders rise and the ribs drop.'], ['Triceps', 'Overhead triceps stretch, 30 seconds each arm. Elbow points up, ribs stay down.'], ['Rear delts', 'Cross-body stretch, 30 seconds each arm, then clasp the hands behind you and open the chest for 30 seconds.']],
+  legs: [['Quads', 'Standing quad stretch, 30 seconds each side. Knees together, hips pushed slightly forward.'], ['Hamstrings', 'Hinge and reach toward the toes with a flat back, 30 seconds. Soft knees are fine. Then sit and press the knees open gently for the inner thighs, 30 seconds.'], ['Calves', 'Hands on a wall, one heel down, knee straight, 30 seconds each side. Then a second 30 with the knee softly bent.']],
 };
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const SEED_TEMPLATES = () => ({
-  push: ['bench', 'ohp', 'incline', 'raise', 'pushdown', 'oht'].map(TX),
-  pull: ['dead', 'pulldown', 'row', 'face', 'curl', 'hammer'].map(TX),
-  legs: ['squat', 'rdl', 'press', 'curlleg', 'calf', 'crunch'].map(TX),
+  push: ['smith', 'fly', 'dip', 'latraise', 'preacher'].map(TX),
+  pull: ['pulldown', 'tbar', 'cablerow', 'rope', 'skull', 'revfly'].map(TX),
+  legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'].map(TX),
 });
-const LEGACY_NAMES = ['smith machine incline bench press', 'machine seated chest fly', 'dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'barbell skullcrusher', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise'];
+const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
+function normExName(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
+function programmeSignature(templates) {
+  return ['push', 'pull', 'legs'].map(d => (templates[d] || []).map(t => [normExName(t.name), num(t.sets), num(t.reps), num(t.rest)].join(':')).join('|')).join('||');
+}
+function isOldProgramme(templates) {
+  const expect = { push: 6, pull: 6, legs: 6 };
+  return ['push', 'pull', 'legs'].every(d => {
+    const list = templates[d] || [];
+    return list.length === expect[d] && list.every(t => OLD_PROGRAMME.has(normExName(t.name)));
+  });
+}
+
 function blank() {
   return {
     version: 2,
@@ -247,11 +253,16 @@ function normalizeAthlete(d) {
     };
     patchMeals(out.plan);
     Object.keys(out.days).forEach(k => patchMeals(out.days[k] && out.days[k].meals));
-    const legacy = ['push', 'pull', 'legs'].every(d => {
+    const seedTemplates = SEED_TEMPLATES();
+    const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
+    const newShape = { push: 5, pull: 6, legs: 6 };
+    const namesMatchNew = ['push', 'pull', 'legs'].every(d => {
       const list = out.gym.templates[d] || [];
-      return list.length && list.every(t => LEGACY_NAMES.includes(String(t.name || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()));
+      return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (legacy) out.gym.templates = SEED_TEMPLATES();
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || namesMatchNew)) {
+      out.gym.templates = seedTemplates;
+    }
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
     const tw = out.workouts[today()];
     if (tw && !tw.start && !(tw.exercises || []).some(e => (e.sets || []).some(s => s.done || num(s.weight) > 0))) delete out.workouts[today()];
@@ -307,6 +318,14 @@ function bootProfiles() {
     STORE.picked = false;
     dirty = true;
   }
+  ['adnan', 'adam'].forEach(id => {
+    const p = STORE.profiles[id];
+    if (!p || !p.data) return;
+    const next = normalizeAthlete(p.data);
+    const oldGym = JSON.stringify((p.data.gym && p.data.gym.templates) || {});
+    const newGym = JSON.stringify(next.gym.templates || {});
+    if (oldGym !== newGym) { p.data = next; dirty = true; }
+  });
   ACTIVE = STORE.picked && STORE.activeId ? STORE.activeId : null;
   if (dirty) persistStore();
 }
@@ -454,14 +473,25 @@ function liftSeries() {
   }));
   return Array.from(map.values());
 }
-const MAIN = [
-  { key: 'bench', name: 'Bench' },
-  { key: 'ohp', name: 'Overhead press' },
-  { key: 'dead', name: 'Deadlift' },
-  { key: 'squat', name: 'Squat' },
-  { key: 'rdl', name: 'RDL' },
+const SCORE_KEYS = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
+const LIFT_ROWS = [
+  { key: 'smith', name: 'Incline press' },
   { key: 'pulldown', name: 'Lat pulldown' },
-  { key: 'row', name: 'Row' },
+  { key: 'tbar', name: 'T-bar row' },
+  { key: 'legpress', name: 'Leg press' },
+  { key: 'sldl', name: 'Straight-leg deadlift' },
+  { key: 'fly', name: 'Chest fly' },
+  { key: 'dip', name: 'Dip' },
+  { key: 'latraise', name: 'Lateral raise' },
+  { key: 'preacher', name: 'Preacher curl' },
+  { key: 'cablerow', name: 'Cable row' },
+  { key: 'rope', name: 'Rope extension' },
+  { key: 'skull', name: 'Skullcrusher' },
+  { key: 'revfly', name: 'Reverse fly' },
+  { key: 'legext', name: 'Leg extension' },
+  { key: 'legcurl', name: 'Leg curl' },
+  { key: 'adduct', name: 'Hip adduction' },
+  { key: 'calf', name: 'Calf raise' },
 ];
 function epley(weight, reps) {
   if (!(weight > 0) || !(reps > 0)) return 0;
@@ -469,18 +499,27 @@ function epley(weight, reps) {
 }
 function mainOf(name) {
   const n = String(name || '');
-  if (/romanian|straight[\s-]*leg|\brdl\b/i.test(n)) return 'rdl';
-  if (/deadlift/i.test(n)) return 'dead';
-  if (/incline/i.test(n)) return null;
-  if (/bench/i.test(n)) return 'bench';
-  if (/overhead press|\bohp\b/i.test(n)) return 'ohp';
-  if (/squat/i.test(n) && !/goblet/i.test(n)) return 'squat';
+  if (/smith/i.test(n) && /incline/i.test(n)) return 'smith';
+  if (/t-?\s*bar/i.test(n)) return 'tbar';
+  if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
-  if (/\brow\b/i.test(n) && !/face/i.test(n)) return 'row';
+  if (/leg press/i.test(n)) return 'legpress';
+  if (/chest fly|pec deck|butterfly/i.test(n)) return 'fly';
+  if (/\bdips?\b/i.test(n)) return 'dip';
+  if (/lateral raise/i.test(n)) return 'latraise';
+  if (/preacher/i.test(n)) return 'preacher';
+  if (/rope/i.test(n) && /tricep/i.test(n)) return 'rope';
+  if (/skull/i.test(n)) return 'skull';
+  if (/reverse fly|rear delt/i.test(n)) return 'revfly';
+  if (/leg extension/i.test(n)) return 'legext';
+  if (/leg curl/i.test(n)) return 'legcurl';
+  if (/adduct/i.test(n)) return 'adduct';
+  if (/calf raise/i.test(n)) return 'calf';
+  if (/seated row|cable row/i.test(n)) return 'cablerow';
   const lib = libFor(name);
   if (!lib) return null;
   const key = Object.keys(LIB).find(k => LIB[k] === lib);
-  return MAIN.some(m => m.key === key) ? key : null;
+  return LIFT_ROWS.some(m => m.key === key) ? key : null;
 }
 function bestE1(sets) {
   let best = 0;
@@ -525,7 +564,7 @@ function strengthBook(data, who) {
   const src = data || S;
   const workouts = (src && src.workouts) || {};
   const latest = {}, liftPoints = {};
-  MAIN.forEach(m => { liftPoints[m.key] = []; });
+  LIFT_ROWS.forEach(m => { liftPoints[m.key] = []; });
   const points = [];
   Object.keys(workouts).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().forEach(date => {
     const w = workouts[date];
@@ -534,16 +573,20 @@ function strengthBook(data, who) {
     w.exercises.forEach(ex => {
       if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
       const key = mainOf(ex.name);
-      if (!key) return;
+      if (!key || !liftPoints[key]) return;
       const e = bestE1(ex.sets);
       if (e > 0) dayBest[key] = Math.max(dayBest[key] || 0, e);
     });
     if (!Object.keys(dayBest).length) return;
+    let scored = false;
     Object.keys(dayBest).forEach(key => {
       latest[key] = dayBest[key];
       liftPoints[key].push({ date, value: round1(dayBest[key]) });
+      if (SCORE_KEYS.has(key)) scored = true;
     });
-    points.push({ date, value: round1(Object.keys(latest).reduce((a, k) => a + latest[k], 0)) });
+    if (!scored) return;
+    const total = Object.keys(latest).reduce((a, k) => a + (SCORE_KEYS.has(k) ? latest[k] : 0), 0);
+    points.push({ date, value: round1(total) });
   });
   const asOf = today();
   const bw = sortByDate((src.bodyweight || []).filter(b => b && num(b.value) > 0)).map(b => ({ date: String(b.date).slice(0, 10), value: num(b.value) }));
@@ -551,7 +594,7 @@ function strengthBook(data, who) {
     who: who || '',
     points,
     change: scoreChange(points, asOf),
-    lifts: MAIN.map(m => {
+    lifts: LIFT_ROWS.map(m => {
       const pts = liftPoints[m.key];
       return { key: m.key, name: m.name, points: pts, value: pts.length ? pts[pts.length - 1].value : 0, change: scoreChange(pts, asOf) };
     }),
@@ -1027,7 +1070,7 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['bench', 'ohp', 'incline', 'raise', 'pushdown', 'oht', 'dead', 'pull', 'row', 'face', 'curl', 'hammer', 'squat', 'rdl', 'legpress', 'legcurl', 'calf', 'crunch', 'warm-push', 'warm-pull', 'warm-legs', 'down-push', 'down-pull', 'down-legs']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'dip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'skull', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs', 'down-push', 'down-pull', 'down-legs']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
@@ -2127,7 +2170,7 @@ function askSwitch() {
   if (SYNC) showSignIn({ cancel: true });
   else showWho({ cancel: true });
 }
-let SYNC = null, SYNC_USER = null, syncing = false, syncTimer = null;
+var SYNC = null, SYNC_USER = null, syncing = false, syncTimer = null;
 function setSyncStatus(text) {
   const note = $('#syncNote'); if (!note || !SYNC) return;
   note.hidden = !text;

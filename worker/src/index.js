@@ -231,14 +231,23 @@ function epley(weight, reps) {
 }
 function mainOf(name) {
   const n = String(name || '');
-  if (/romanian|straight[\s-]*leg|\brdl\b/i.test(n)) return 'rdl';
-  if (/deadlift/i.test(n)) return 'dead';
-  if (/incline/i.test(n)) return null;
-  if (/bench/i.test(n)) return 'bench';
-  if (/overhead press|\bohp\b/i.test(n)) return 'ohp';
-  if (/squat/i.test(n) && !/goblet/i.test(n)) return 'squat';
+  if (/smith/i.test(n) && /incline/i.test(n)) return 'smith';
+  if (/t-?\s*bar/i.test(n)) return 'tbar';
+  if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
-  if (/\brow\b/i.test(n) && !/face/i.test(n)) return 'row';
+  if (/leg press/i.test(n)) return 'legpress';
+  if (/chest fly|pec deck|butterfly/i.test(n)) return 'fly';
+  if (/\bdips?\b/i.test(n)) return 'dip';
+  if (/lateral raise/i.test(n)) return 'latraise';
+  if (/preacher/i.test(n)) return 'preacher';
+  if (/rope/i.test(n) && /tricep/i.test(n)) return 'rope';
+  if (/skull/i.test(n)) return 'skull';
+  if (/reverse fly|rear delt/i.test(n)) return 'revfly';
+  if (/leg extension/i.test(n)) return 'legext';
+  if (/leg curl/i.test(n)) return 'legcurl';
+  if (/adduct/i.test(n)) return 'adduct';
+  if (/calf raise/i.test(n)) return 'calf';
+  if (/seated row|cable row/i.test(n)) return 'cablerow';
   return null;
 }
 function addDaysIso(iso, n) {
@@ -259,8 +268,9 @@ function scoreChange(points, asOf) {
   return { pct: (cur.value - base.value) / base.value * 100, week: base.date <= cut, baseDate: base.date };
 }
 function strengthBook(data, asOf) {
-  const mains = ['bench', 'ohp', 'dead', 'squat', 'rdl', 'pulldown', 'row'];
-  const names = { bench: 'Bench', ohp: 'Overhead press', dead: 'Deadlift', squat: 'Squat', rdl: 'RDL', pulldown: 'Lat pulldown', row: 'Row' };
+  const scoreKeys = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
+  const mains = ['smith', 'pulldown', 'tbar', 'legpress', 'sldl', 'fly', 'dip', 'latraise', 'preacher', 'cablerow', 'rope', 'skull', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
+  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', dip: 'Dip', latraise: 'Lateral raise', preacher: 'Preacher curl', cablerow: 'Cable row', rope: 'Rope extension', skull: 'Skullcrusher', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
   const workouts = data && data.workouts && typeof data.workouts === 'object' ? data.workouts : {};
   const latest = {}, liftPoints = {};
   mains.forEach(k => { liftPoints[k] = []; });
@@ -281,11 +291,14 @@ function strengthBook(data, asOf) {
       if (best > 0) dayBest[key] = Math.max(dayBest[key] || 0, best);
     });
     if (!Object.keys(dayBest).length) return;
+    let scored = false;
     Object.keys(dayBest).forEach(key => {
       latest[key] = dayBest[key];
       liftPoints[key].push({ date, value: Math.round(dayBest[key] * 10) / 10 });
+      if (scoreKeys.has(key)) scored = true;
     });
-    const total = Object.keys(latest).reduce((a, k) => a + latest[k], 0);
+    if (!scored) return;
+    const total = Object.keys(latest).reduce((a, k) => a + (scoreKeys.has(k) ? latest[k] : 0), 0);
     points.push({ date, value: Math.round(total * 10) / 10 });
   });
   const when = asOf || (points.length ? points[points.length - 1].date : '');
