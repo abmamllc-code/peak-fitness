@@ -79,11 +79,11 @@ const LIB = {
     ['The bend in the elbows stays the same the whole rep.', 'Squeeze the chest at the front, not the hands.', 'Shoulders stay down.'],
     ['Straightening the arms and turning it into a press.', 'Bouncing at the stretch.', 'Shrugging to move the weight.'],
     'A smaller range, or a lighter pin.', 'A one-second squeeze when the handles meet.', ['Pec Deck', 'Butterfly']),
-  dip: EX('Dip', 2, 8, '8', 180, 'Chest, front delts, triceps', 'dip',
-    ['Hands on the bars, shoulders down, chest tall. Lean slightly forward.', 'Lower until the upper arms are about parallel with the floor, then press back up.', 'Breathe in on the way down and out as you press.'],
-    ['Elbows stay back, not flared straight out.', 'Control the bottom. Don’t drop into it.', 'Lock out at the top without shrugging.'],
-    ['Dropping into the bottom.', 'Shoulders rolling forward.', 'Half reps that never reach parallel.'],
-    'An assisted dip, or a smaller range.', 'A slow lower, or a pause at the bottom.', ['Dips', 'Chest Dip']),
+  mdip: EX('Machine Seated Dip', 2, 8, '8', 180, 'Triceps, chest', 'mdip',
+    ['Sit with your back on the pad and grip the handles at your sides.', 'Press down until the arms are straight, then control the handles back up until the elbows are about 90 degrees.', 'Breathe out as you press and in as the handles come back up.'],
+    ['Back stays on the pad.', 'Elbows point back, not straight out.', 'Stop the return at about 90 degrees. Don’t let the shoulders roll forward.'],
+    ['Shrugging as you press.', 'Snapping the elbows straight.', 'Letting the handles fly back up.'],
+    'A lighter pin, or a smaller range.', 'A pause with the arms straight, or a slower return.', ['Dip Machine', 'Seated Dip Machine', 'Machine Dip']),
   latraise: EX('Cable Lateral Raise', 3, 8, '8', 180, 'Side delts', 'latraise',
     ['Stand side-on to a low cable, the handle in the outside hand, arm across the body.', 'Raise the arm out to just below shoulder height, then lower slowly.', 'Breathe out as you lift and in as you lower.'],
     ['Lead with the elbow.', 'The body stays still. Don’t rock.', 'Stop before the shoulder shrugs.'],
@@ -114,11 +114,11 @@ const LIB = {
     ['Two ropes, not one, so each hand can travel further and the range is longer.', 'Only the elbows move.', 'Squeeze at the bottom with the hands apart.'],
     ['Using one rope, which shortens the range.', 'Letting the elbows drift forward.', 'Leaning over the cable to use bodyweight.'],
     'A lighter pin.', 'A pause at the bottom with the hands apart.', ['Rope Tricep Extension', 'Triceps Pushdown']),
-  skull: EX('Barbell Skullcrusher', 2, 8, '8', 90, 'Triceps', 'skull',
-    ['Lie on a bench with the bar over the shoulders and the arms straight.', 'Bend only the elbows and lower the bar toward the forehead, then press it back up.', 'Breathe in as the bar comes down and out as you press.'],
-    ['Upper arms stay still, pointing at the ceiling.', 'Elbows don’t flare wide.', 'Control the bottom. Don’t bounce the bar off the head.'],
-    ['Moving the shoulders so it becomes a press.', 'Flaring the elbows.', 'Dropping the bar onto the forehead.'],
-    'An EZ bar, or less weight.', 'Lower toward the top of the head for a longer range.', ['Skullcrusher', 'EZ-Bar Skullcrusher', 'Skull Crusher']),
+  ohrope: EX('Cable Rope Overhead Triceps Extension', 2, 8, '8', 90, 'Triceps', 'ohrope',
+    ['Face away from the cable stack. Clip the rope to a low or mid pulley and hold it behind your head.', 'Elbows point up. Extend the arms overhead until they are straight, then control the rope back down behind the head.', 'Breathe out as you extend and in as the rope comes back.'],
+    ['Stay facing away from the stack.', 'Elbows stay pointing up. Only the forearms move.', 'The return is slow. Don’t let the stack pull the elbows down.'],
+    ['Turning to face the stack.', 'Letting the elbows flare out to the sides.', 'Cutting the stretch short behind the head.'],
+    'A lighter pin.', 'A pause with the arms straight overhead.', ['Triceps Overhead Extension with Rope', 'Cable Rope Overhead Tricep Extension']),
   revfly: EX('Machine Seated Single Arm Reverse Fly', 2, 8, '8', 90, 'Rear delts, upper back', 'revfly',
     ['Sit at the reverse fly, chest on the pad, one arm in front of you.', 'Open the arm out to the side until it is in line with the shoulder, then return slowly. Finish the arm, then do the other.', 'Breathe out as you open and in as the arm comes back.'],
     ['Lead with the elbow.', 'Don’t shrug.', 'A light squeeze when the arm is out to the side.'],
@@ -167,21 +167,27 @@ const DOWN = {
 };
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const SEED_TEMPLATES = () => ({
-  push: ['smith', 'fly', 'dip', 'latraise', 'preacher'].map(TX),
-  pull: ['pulldown', 'tbar', 'cablerow', 'rope', 'skull', 'revfly'].map(TX),
+  push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
+  pull: ['pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'].map(TX),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
+const PREVIOUS_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'barbell skullcrusher', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
 function normExName(s) { return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); }
 function programmeSignature(templates) {
   return ['push', 'pull', 'legs'].map(d => (templates[d] || []).map(t => [normExName(t.name), num(t.sets), num(t.reps), num(t.rest)].join(':')).join('|')).join('||');
 }
-function isOldProgramme(templates) {
-  const expect = { push: 6, pull: 6, legs: 6 };
+function isNamedProgramme(templates, names, expect) {
   return ['push', 'pull', 'legs'].every(d => {
     const list = templates[d] || [];
-    return list.length === expect[d] && list.every(t => OLD_PROGRAMME.has(normExName(t.name)));
+    return list.length === expect[d] && list.every(t => names.has(normExName(t.name)));
   });
+}
+function isOldProgramme(templates) {
+  return isNamedProgramme(templates, OLD_PROGRAMME, { push: 6, pull: 6, legs: 6 });
+}
+function isPreviousPpl(templates) {
+  return isNamedProgramme(templates, PREVIOUS_PPL, { push: 5, pull: 6, legs: 6 });
 }
 
 function blank() {
@@ -260,7 +266,7 @@ function normalizeAthlete(d) {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
@@ -481,12 +487,12 @@ const LIFT_ROWS = [
   { key: 'legpress', name: 'Leg press' },
   { key: 'sldl', name: 'Straight-leg deadlift' },
   { key: 'fly', name: 'Chest fly' },
-  { key: 'dip', name: 'Dip' },
+  { key: 'mdip', name: 'Seated dip' },
   { key: 'latraise', name: 'Lateral raise' },
   { key: 'preacher', name: 'Preacher curl' },
   { key: 'cablerow', name: 'Cable row' },
   { key: 'rope', name: 'Rope extension' },
-  { key: 'skull', name: 'Skullcrusher' },
+  { key: 'ohrope', name: 'Overhead rope extension' },
   { key: 'revfly', name: 'Reverse fly' },
   { key: 'legext', name: 'Leg extension' },
   { key: 'legcurl', name: 'Leg curl' },
@@ -505,11 +511,12 @@ function mainOf(name) {
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
   if (/chest fly|pec deck|butterfly/i.test(n)) return 'fly';
-  if (/\bdips?\b/i.test(n)) return 'dip';
+  if (/seated/i.test(n) && /dip/i.test(n)) return 'mdip';
+  if (/dip machine|machine dip/i.test(n)) return 'mdip';
   if (/lateral raise/i.test(n)) return 'latraise';
   if (/preacher/i.test(n)) return 'preacher';
+  if (/overhead/i.test(n) && /tricep/i.test(n) && /rope|cable/i.test(n)) return 'ohrope';
   if (/rope/i.test(n) && /tricep/i.test(n)) return 'rope';
-  if (/skull/i.test(n)) return 'skull';
   if (/reverse fly|rear delt/i.test(n)) return 'revfly';
   if (/leg extension/i.test(n)) return 'legext';
   if (/leg curl/i.test(n)) return 'legcurl';
@@ -1070,7 +1077,7 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'dip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'skull', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs', 'down-push', 'down-pull', 'down-legs']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs', 'down-push', 'down-pull', 'down-legs']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
@@ -1139,6 +1146,13 @@ function renderGymLand(w) {
       <p class="gym-muscles">${esc(meta.muscles)}</p>
       <p class="gym-line">${esc(meta.line)}</p>
       <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
+      <ol class="gym-plan">${xs.map((t, i) => {
+        const lib = (t.key && LIB[t.key]) || libFor(t.name);
+        const sets = num(t.sets) || (lib && lib.sets) || 0;
+        const reps = (lib && lib.repText) || t.reps || '';
+        const rest = restLabel(num(t.rest) || (lib && lib.rest) || 90);
+        return `<li><span class="gym-n">${i + 1}</span><span class="gym-ex">${esc(t.name)}</span><span class="gym-rx">${esc(sets + ' × ' + reps + ' · ' + rest)}</span></li>`;
+      }).join('')}</ol>
       <button class="pill pill-gold gym-start" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
   }).join('');
