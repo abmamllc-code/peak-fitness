@@ -237,11 +237,12 @@ function mainOf(name) {
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
   if (/chest fly|pec deck|butterfly/i.test(n)) return 'fly';
-  if (/\bdips?\b/i.test(n)) return 'dip';
+  if (/seated/i.test(n) && /dip/i.test(n)) return 'mdip';
+  if (/dip machine|machine dip/i.test(n)) return 'mdip';
   if (/lateral raise/i.test(n)) return 'latraise';
   if (/preacher/i.test(n)) return 'preacher';
+  if (/overhead/i.test(n) && /tricep/i.test(n) && /rope|cable/i.test(n)) return 'ohrope';
   if (/rope/i.test(n) && /tricep/i.test(n)) return 'rope';
-  if (/skull/i.test(n)) return 'skull';
   if (/reverse fly|rear delt/i.test(n)) return 'revfly';
   if (/leg extension/i.test(n)) return 'legext';
   if (/leg curl/i.test(n)) return 'legcurl';
@@ -269,8 +270,8 @@ function scoreChange(points, asOf) {
 }
 function strengthBook(data, asOf) {
   const scoreKeys = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
-  const mains = ['smith', 'pulldown', 'tbar', 'legpress', 'sldl', 'fly', 'dip', 'latraise', 'preacher', 'cablerow', 'rope', 'skull', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
-  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', dip: 'Dip', latraise: 'Lateral raise', preacher: 'Preacher curl', cablerow: 'Cable row', rope: 'Rope extension', skull: 'Skullcrusher', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
+  const mains = ['smith', 'pulldown', 'tbar', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
+  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
   const workouts = data && data.workouts && typeof data.workouts === 'object' ? data.workouts : {};
   const latest = {}, liftPoints = {};
   mains.forEach(k => { liftPoints[k] = []; });
