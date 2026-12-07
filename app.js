@@ -380,7 +380,7 @@ function noteDay(date) {
 
 /* UI state (not persisted except tab) */
 const U = {
-  tab: localStorage.getItem('peakfit.tab') || 'meals',
+  tab: 'gym',
   mealsDate: today(), gymDate: today(), period: '30',
   open: new Set(), measType: null, lastExercise: null,
   mealsMode: localStorage.getItem('peakfit.mealsMode') === 'shop' ? 'shop' : 'meals', shopFilter: 'all', sumOpen: false, tplEdit: null, hintIdx: 0,
@@ -458,6 +458,73 @@ function lastTime(name, beforeDate) {
     if (e) return { date: d, sets: e.sets.filter(loggedSet) };
   }
   return null;
+}
+const wKey = w => String(Math.round(num(w) * 10) / 10);
+function priorSets(name, date, earlier) {
+  const keys = nameKeys(name), out = [];
+  const take = s => { if (s && num(s.weight) > 0 && num(s.reps) > 0 && (s.done || loggedSet(s))) out.push(s); };
+  Object.keys(S.workouts).filter(d => d < date).forEach(d => {
+    (S.workouts[d].exercises || []).forEach(ex => {
+      if (!keys.has(exKey(ex.name)) || ex.kind === 'warmup' || ex.kind === 'down') return;
+      (ex.sets || []).forEach(take);
+    });
+  });
+  (earlier || []).forEach(s => { if (s && s.done) take(s); });
+  return out;
+}
+function prKinds(name, date, sets, index) {
+  const set = sets[index];
+  if (!set || !set.done) return [];
+  const w = num(set.weight), r = num(set.reps);
+  if (!(w > 0) || !(r > 0)) return [];
+  let maxW = 0, bestE = 0;
+  const repsAt = {};
+  priorSets(name, date, sets.slice(0, index)).forEach(s => {
+    const sw = num(s.weight), sr = num(s.reps);
+    maxW = Math.max(maxW, sw);
+    bestE = Math.max(bestE, epley(sw, sr));
+    const k = wKey(sw);
+    repsAt[k] = Math.max(repsAt[k] || 0, sr);
+  });
+  const kinds = [];
+  if (w > maxW) kinds.push('weight');
+  if (repsAt[wKey(w)] && r > repsAt[wKey(w)]) kinds.push('reps');
+  if (epley(w, r) > bestE) kinds.push('e1rm');
+  return kinds;
+}
+function stampPrs(date) {
+  const w = S.workouts[date]; if (!w) return [];
+  const prs = [];
+  (w.exercises || []).forEach(ex => {
+    if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
+    (ex.sets || []).forEach((s, i) => {
+      const kinds = prKinds(ex.name, date, ex.sets, i);
+      s.pr = kinds;
+      if (kinds.length) prs.push({ name: ex.name, weight: num(s.weight), reps: num(s.reps), kinds });
+    });
+  });
+  w.prs = prs;
+  return prs;
+}
+function lastSession(name, beforeDate) {
+  const keys = nameKeys(name);
+  const dates = Object.keys(S.workouts).filter(d => d < beforeDate).sort().reverse();
+  for (const d of dates) {
+    const e = (S.workouts[d].exercises || []).find(x => keys.has(exKey(x.name)) && x.kind !== 'warmup' && x.kind !== 'down' && loggedEx(x));
+    if (e) return e;
+  }
+  return null;
+}
+function prevLabel(name, date, index) {
+  const lt = lastSession(name, date);
+  const s = lt && lt.sets[index];
+  if (!s || !(num(s.weight) > 0 || num(s.reps) > 0)) return '—';
+  const w = num(s.weight), r = num(s.reps);
+  const wTxt = w % 1 ? fmt(w, 1) : String(Math.round(w));
+  const rTxt = r % 1 ? fmt(r, 1) : String(Math.round(r));
+  if (w > 0 && r > 0) return wTxt + ' × ' + rTxt;
+  if (w > 0) return wTxt + ' kg';
+  return rTxt + ' reps';
 }
 const topSet = sets => sets.reduce((best, s) => (!best || num(s.weight) > num(best.weight) || (num(s.weight) === num(best.weight) && num(s.reps) > num(best.reps))) ? s : best, null);
 const setsSummary = sets => {
@@ -1115,6 +1182,7 @@ function shiftGuide(dir) {
 function finishSession() {
   const w = S.workouts[today()]; if (!w) return;
   w.dur = sessionMs(w); w.end = Date.now(); delete w.tick;
+  stampPrs(today());
   w.guide = { phase: 'done', i: 0 };
   grant('workout:' + today(), 100);
   stopRest(); save(); render(); window.scrollTo({ top: 0 });
@@ -1133,31 +1201,57 @@ function renderGym() {
   const hist = date === today() && !guiding && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
   $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
 }
+function planList(day) {
+  const xs = S.gym.templates[day] || [];
+  return `<ol class="gym-plan">${xs.map((t, i) => {
+    const lib = (t.key && LIB[t.key]) || libFor(t.name);
+    const sets = num(t.sets) || (lib && lib.sets) || 0;
+    const reps = (lib && lib.repText) || t.reps || '';
+    const rest = restLabel(num(t.rest) || (lib && lib.rest) || 90);
+    return `<li><span class="gym-n">${i + 1}</span><span class="gym-ex">${esc(t.name)}</span><span class="gym-rx">${esc(sets + ' × ' + reps + ' · ' + rest)}</span></li>`;
+  }).join('')}</ol>`;
+}
+function nextSession(from) {
+  for (let i = 1; i <= 4; i++) {
+    const date = addDays(from, i), day = cycleDay(date);
+    if (day !== 'rest') return { date, day };
+  }
+  return { date: addDays(from, 1), day: 'push' };
+}
 function renderGymLand(w) {
+  const todayDay = cycleDay(today());
   const live = w && w.start && !w.end && w.guide && w.guide.phase !== 'done';
-  const cards = ['push', 'pull', 'legs'].map(day => {
+  const big = day => {
     const meta = SPLIT[day], xs = S.gym.templates[day] || [];
     const on = live && w.day === day;
     const done = w && w.end && w.day === day;
     const label = on ? 'RESUME' : done ? 'SEE SUMMARY' : 'START';
-    return `<article class="gym-card${on ? ' is-live' : ''}">
-      <div class="gym-kicker">${on ? 'In progress' : done ? 'Saved today' : 'Session'}</div>
-      <h2>${meta.title}</h2>
+    return `<article class="gym-card is-today${on ? ' is-live' : ''}">
+      <div class="gym-kicker">${on ? 'In progress' : done ? 'Saved today' : 'Today'}</div>
+      <h2>Today: ${meta.title}</h2>
       <p class="gym-muscles">${esc(meta.muscles)}</p>
       <p class="gym-line">${esc(meta.line)}</p>
       <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
-      <ol class="gym-plan">${xs.map((t, i) => {
-        const lib = (t.key && LIB[t.key]) || libFor(t.name);
-        const sets = num(t.sets) || (lib && lib.sets) || 0;
-        const reps = (lib && lib.repText) || t.reps || '';
-        const rest = restLabel(num(t.rest) || (lib && lib.rest) || 90);
-        return `<li><span class="gym-n">${i + 1}</span><span class="gym-ex">${esc(t.name)}</span><span class="gym-rx">${esc(sets + ' × ' + reps + ' · ' + rest)}</span></li>`;
-      }).join('')}</ol>
-      <button class="pill pill-gold gym-start" data-act="gym-start" data-day="${day}">${label}</button>
+      ${planList(day)}
+      <button class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
-  }).join('');
-  const resume = live ? `<button class="gym-resume" data-act="gym-start" data-day="${w.day}">Resume ${DAYNAME[w.day]} · ${clock(sessionMs(w))}</button>` : '';
-  return `<div class="gym-land">${resume}${cards}</div>`;
+  };
+  const rest = () => {
+    const nxt = nextSession(today());
+    return `<article class="gym-card is-today">
+      <div class="gym-kicker">Today</div>
+      <h2>Rest day</h2>
+      <p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p>
+    </article>`;
+  };
+  const slim = day => {
+    const on = live && w.day === day;
+    const xs = S.gym.templates[day] || [];
+    return `<button type="button" class="gym-slim" data-act="gym-start" data-day="${day}"><b>${on ? 'Resume ' : ''}${esc(DAYNAME[day])}</b><span>${xs.length} exercises · about ${dayMinutes(day)} min</span></button>`;
+  };
+  const todayCard = todayDay === 'rest' ? rest() : big(todayDay);
+  const rows = ['push', 'pull', 'legs'].filter(d => d !== todayDay).map(slim).join('');
+  return `<div class="gym-land">${todayCard}${rows}</div>`;
 }
 function renderGymHist(date) {
   const hist = Object.keys(S.workouts).filter(d => d !== date && loggedWorkout(S.workouts[d])).sort().reverse().slice(0, 8);
@@ -1203,7 +1297,9 @@ function renderGymGuide(w) {
   const sets = `<div class="sets guide-sets" data-ex="${e.id}">${e.sets.map((s, i) => `<div class="set${s.done ? ' is-done' : ''}" data-set="${s.id}"><button class="set-check${s.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${i + 1} done"><span>${i + 1}</span>${I.check}</button>
     <input class="field" data-sf="reps" inputmode="numeric" value="${num(s.reps) || ''}" placeholder="${s.target || 'reps'}" aria-label="Reps">
     <span class="x">×</span>
-    <div class="unit-wrap"><input class="field" data-sf="weight" inputmode="decimal" value="${num(s.weight) || ''}" placeholder="0" aria-label="Weight"><span>kg</span></div></div>`).join('')}</div>`;
+    <div class="unit-wrap"><input class="field" data-sf="weight" inputmode="decimal" value="${num(s.weight) || ''}" placeholder="0" aria-label="Weight"><span>kg</span></div>
+    <button type="button" class="prev-set" data-act="use-prev">Previous: ${esc(prevLabel(e.name, today(), i))}</button>
+    ${(s.pr && s.pr.length) ? '<span class="pr-chip">PR</span>' : ''}</div>`).join('')}</div>`;
   return `${bar}<p class="g-kicker">${DAYNAME[w.day]} · ${step.i + 1} of ${w.exercises.length}</p><h2 class="gym-screen-title">${esc(e.name)}</h2>
     <p class="g-muscles">${esc(c.muscles)}</p>
     <div class="g-pres"><b>${esc(pres)}</b><span>${esc(restLabel(num(e.rest) || c.rest || 90))}</span></div>
@@ -1226,12 +1322,23 @@ function renderGymSummary(w) {
     const bit = done.length ? (t && num(t.weight) ? `${fmt(num(t.weight))} kg × ${num(t.reps)}` : setsSummary(done)) : 'Skipped';
     return `<div class="item"><div class="item-head"><div class="item-main"><div class="item-title">${esc(e.name)}</div><div class="item-sub">${done.length}/${e.sets.length} sets</div></div><div class="item-val">${esc(bit)}</div></div></div>`;
   }).join('');
+  const kindWord = { weight: 'heaviest', reps: 'most reps', e1rm: 'best 1RM' };
+  const prs = (w.prs || []).map(p => `<li><b>${esc(p.name)}</b> · ${esc(fmt(p.weight, p.weight % 1 ? 1 : 0))} kg × ${esc(String(p.reps))} · ${esc((p.kinds || []).map(k => kindWord[k] || k).join(', '))}</li>`).join('');
+  const prBlock = prs ? `<section class="g-block"><h3>PRs</h3><ul class="pr-list">${prs}</ul></section>` : '';
   return `<p class="g-kicker">Finished · ${DAYNAME[w.day] || ''}</p><h2 class="gym-screen-title">Session saved</h2>
+    ${prBlock}
     <div class="panel stats"><div class="stat"><div class="stat-v">${mins}</div><div class="stat-l">Minutes</div></div>
       <div class="stat"><div class="stat-v">${sets}<span class="stat-of">/${planned}</span></div><div class="stat-l">Sets</div></div>
       <div class="stat"><div class="stat-v">${vol >= 10000 ? fmt(vol / 1000, 1) + 'k' : fmtInt(vol)}</div><div class="stat-l">Volume kg</div></div></div>
     <div class="list">${rows}</div>
     <button class="pill pill-gold gym-start" data-act="gym-land">Back to gym</button>`;
+}
+function paintPrChip(row, kinds) {
+  if (!row) return;
+  let chip = $('.pr-chip', row);
+  if (kinds && kinds.length) {
+    if (!chip) { chip = document.createElement('span'); chip.className = 'pr-chip'; chip.textContent = 'PR'; row.appendChild(chip); }
+  } else if (chip) chip.remove();
 }
 function refreshExerciseHead(item, e) {
   if (!e) return;
@@ -1319,6 +1426,220 @@ function onScrub(e) {
   c.classList.add('scrub');
 }
 
+/* ================= Weekly progress photos (this phone only) ================= */
+const POSES = [
+  { id: 'front', line: 'Front relaxed' },
+  { id: 'side', line: 'Side relaxed (left side)' },
+  { id: 'back', line: 'Back relaxed' },
+  { id: 'flex', line: 'Front flexed (double biceps)' },
+];
+const PHOTO_TIPS = 'Monday morning, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
+let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
+let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null };
+let photoLoading = false, photoAgain = false;
+function weekMonday(isoDate) {
+  const day = isoDate || today();
+  return addDays(day, -((parseISO(day).getDay() + 6) % 7));
+}
+function photoId(profile, week, slot) { return profile + '|' + week + '|' + slot; }
+function photoDb() {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('photos timed out')); } }, 4000);
+    const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value); };
+    const req = indexedDB.open('peakfit.photos.v1', 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('shots')) {
+        const st = db.createObjectStore('shots', { keyPath: 'id' });
+        st.createIndex('profile', 'profile');
+      }
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => db.close();
+      if (settled) { db.close(); return; }
+      finish(resolve, db);
+    };
+    req.onerror = () => finish(reject, req.error);
+  });
+}
+function photoStore(mode, run) {
+  return photoDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('shots', mode);
+    run(tx.objectStore('shots'));
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function photoAll(profile) {
+  return photoDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('shots', 'readonly');
+    const req = tx.objectStore('shots').index('profile').getAll(profile);
+    let rows = [];
+    req.onsuccess = () => { rows = req.result || []; };
+    tx.oncomplete = () => { db.close(); resolve(rows); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function photoPut(row) { return photoStore('readwrite', st => { st.put(row); }); }
+function photoDelete(id) { return photoStore('readwrite', st => { st.delete(id); }); }
+function revokePhotoUrls() {
+  (PHOTO_CACHE.weeks || []).forEach(w => Object.keys(w.shots || {}).forEach(k => { const s = w.shots[k]; if (s && s.url) URL.revokeObjectURL(s.url); }));
+}
+function groupPhotos(rows) {
+  const map = new Map();
+  rows.forEach(r => {
+    if (!r || !r.week || !r.blob) return;
+    if (!map.has(r.week)) map.set(r.week, { week: r.week, shots: {} });
+    map.get(r.week).shots[r.slot] = { url: URL.createObjectURL(r.blob), blob: r.blob };
+  });
+  return Array.from(map.values()).sort((a, b) => a.week < b.week ? 1 : -1);
+}
+function weekCount(w) { return w ? POSES.filter(p => w.shots && w.shots[p.id]).length : 0; }
+function weekBy(date) { return (PHOTO_CACHE.weeks || []).find(w => w.week === date) || null; }
+async function refreshPhotos() {
+  if (!ACTIVE || isTrainer()) return;
+  if (photoLoading) { photoAgain = true; return; }
+  if (PHOTO_CACHE.ready && PHOTO_CACHE.profile === ACTIVE) return;
+  const token = ACTIVE;
+  photoLoading = true;
+  try {
+    const rows = await photoAll(token);
+    if (ACTIVE === token) {
+      revokePhotoUrls();
+      PHOTO_CACHE = { profile: token, ready: true, weeks: groupPhotos(rows) };
+    }
+  } catch (e) {
+    console.warn('PEAK photos', e);
+    if (ACTIVE === token) PHOTO_CACHE = { profile: token, ready: true, weeks: [] };
+  }
+  photoLoading = false;
+  if (photoAgain) { photoAgain = false; if (ACTIVE === token) PHOTO_CACHE.ready = false; await refreshPhotos(); return; }
+  if (ACTIVE !== token) return;
+  if (U.tab === 'progress') render();
+  if (PHOTO_UI.open) paintPhotos();
+}
+function resetPhotos() {
+  closePhotos();
+  revokePhotoUrls();
+  PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
+}
+function compressPhoto(file) {
+  return createImageBitmap(file).then(bmp => new Promise((resolve, reject) => {
+    const scale = Math.min(1, 1080 / Math.max(bmp.width, bmp.height));
+    const w = Math.max(1, Math.round(bmp.width * scale));
+    const h = Math.max(1, Math.round(bmp.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
+    if (bmp.close) bmp.close();
+    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('compress')), 'image/jpeg', 0.8);
+  }));
+}
+function photoCardHTML() {
+  if (!ACTIVE || isTrainer()) return '';
+  const week = weekMonday(today());
+  const due = parseISO(today()).getDay() === 1;
+  const n = weekCount(weekBy(week));
+  const ready = PHOTO_CACHE.ready && PHOTO_CACHE.profile === ACTIVE;
+  const when = due ? (n >= 4 ? 'Taken today · Monday ' + shortDate(week) : 'Due today · Monday ' + shortDate(week)) : 'Next Monday ' + shortDate(addDays(week, 7)) + '. You can still add this week.';
+  const label = !ready ? 'This week’s photos' : n >= 4 ? 'Review this week’s photos' : due ? 'Take this week’s photos' : 'Add this week’s photos';
+  return `<section class="photo-card${due ? ' is-due' : ''}" id="photoCard">
+    <p class="photo-kicker">Progress photos</p>
+    <h2>This week’s photos</h2>
+    <p class="photo-when">${esc(when)}</p>
+    <p class="photo-count">${ready ? n + ' of 4' : '…'}</p>
+    <button type="button" class="pill pill-gold photo-go" data-act="photos-open">${esc(label)}</button>
+  </section>`;
+}
+function poseBlock(week, pose) {
+  const shot = week && week.shots[pose.id];
+  const thumb = shot ? `<span class="pose-thumb"><img src="${shot.url}" alt="${esc(pose.line)}"></span>` : `<span class="pose-thumb">Add</span>`;
+  const del = shot ? `<button type="button" class="photo-del" data-photo-del="${pose.id}" aria-label="Delete ${esc(pose.line)}">${I.x}</button>` : '';
+  return `<div class="pose${shot ? ' has' : ''}"><label class="pose-hit"><input class="pose-file" type="file" accept="image/*" capture="environment" data-photo-slot="${pose.id}" aria-label="${shot ? 'Replace' : 'Add'} ${esc(pose.line)}">${thumb}<span class="pose-line">${esc(pose.line)}</span></label>${del}</div>`;
+}
+function historyGrid() {
+  const weeks = PHOTO_CACHE.weeks || [];
+  if (!weeks.length) return '<p class="photo-note">No weeks saved yet.</p>';
+  return `<div class="photo-grid">${weeks.map(w => {
+    const shot = POSES.map(p => w.shots[p.id]).find(Boolean);
+    const img = shot ? `<img src="${shot.url}" alt="">` : '<div class="ph"></div>';
+    return `<button type="button" class="photo-week" data-photo-week="${w.week}">${img}<b>${esc(shortDate(w.week))}</b><span>${weekCount(w)} of 4</span></button>`;
+  }).join('')}</div>`;
+}
+function paintGuide() {
+  const weekDate = PHOTO_UI.week || weekMonday(today());
+  const week = weekBy(weekDate);
+  const current = weekDate === weekMonday(today());
+  return `<button type="button" class="td-back" data-act="photos-back">Back</button>
+    <p class="photo-kicker">${current ? 'This week' : 'Earlier week'}</p>
+    <h2 class="gym-screen-title">Week of ${esc(shortDate(weekDate))}</h2>
+    ${current ? '' : '<button type="button" class="pill pill-sm" data-act="photos-current">This week</button>'}
+    <p class="photo-tips">${esc(PHOTO_TIPS)}</p>
+    ${POSES.map(p => poseBlock(week, p)).join('')}
+    <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>
+    <p class="photo-h">History</p>
+    ${historyGrid()}
+    <button type="button" class="pill photo-compare" data-act="photos-compare">Compare weeks</button>`;
+}
+function paintCompare() {
+  const weeks = (PHOTO_CACHE.weeks || []).slice().sort((a, b) => a.week < b.week ? -1 : 1);
+  if (!PHOTO_UI.left || !weeks.some(w => w.week === PHOTO_UI.left)) PHOTO_UI.left = weeks.length ? weeks[0].week : null;
+  if (!PHOTO_UI.right || !weeks.some(w => w.week === PHOTO_UI.right)) PHOTO_UI.right = weeks.length ? weeks[weeks.length - 1].week : null;
+  const col = date => {
+    const shot = date && weekBy(date) && weekBy(date).shots[PHOTO_UI.pose];
+    const pic = shot ? `<img src="${shot.url}" alt="">` : '<div class="ph"></div>';
+    return `<figure>${pic}<figcaption>${date ? esc(shortDate(date)) : '—'}${shot ? '' : ' · No photo'}</figcaption></figure>`;
+  };
+  const weekOpts = selected => weeks.map(w => `<option value="${w.week}"${w.week === selected ? ' selected' : ''}>${esc(shortDate(w.week))} · ${weekCount(w)} of 4</option>`).join('');
+  const picks = weeks.length ? `<label class="cmp-pick">First week<select data-photo-side="left">${weekOpts(PHOTO_UI.left)}</select></label>
+    <label class="cmp-pick">Latest week<select data-photo-side="right">${weekOpts(PHOTO_UI.right)}</select></label>` : '<p class="photo-note">Add two weeks and you can put the same pose side by side.</p>';
+  return `<button type="button" class="td-back" data-act="photos-back">Back</button>
+    <p class="photo-kicker">Compare</p>
+    <h2 class="gym-screen-title">Same pose</h2>
+    <div class="cmp-poses">${POSES.map(p => `<button type="button" class="chip${p.id === PHOTO_UI.pose ? ' on' : ''}" data-photo-pose="${p.id}">${esc(p.line)}</button>`).join('')}</div>
+    <div class="cmp-pair">${col(PHOTO_UI.left)}${col(PHOTO_UI.right)}</div>
+    ${picks}`;
+}
+function paintPhotos() {
+  const root = $('#photosBody'); if (!root) return;
+  $('#photos').hidden = false;
+  root.innerHTML = PHOTO_UI.mode === 'compare' ? paintCompare() : paintGuide();
+  const scroller = $('#photos'); if (scroller && PHOTO_UI.snapTop) { scroller.scrollTop = 0; PHOTO_UI.snapTop = false; }
+}
+function openPhotos() {
+  PHOTO_UI.open = true;
+  PHOTO_UI.mode = 'guide';
+  PHOTO_UI.week = weekMonday(today());
+  PHOTO_UI.snapTop = true;
+  $('#photos').hidden = false;
+  paintPhotos();
+  if (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE) refreshPhotos();
+}
+function closePhotos() {
+  PHOTO_UI.open = false;
+  const el = $('#photos'); if (el) el.hidden = true;
+}
+async function savePhoto(week, slot, file) {
+  if (!ACTIVE || !file) return;
+  try {
+    const blob = await compressPhoto(file);
+    await photoPut({ id: photoId(ACTIVE, week, slot), profile: ACTIVE, week, slot, blob, at: Date.now() });
+    PHOTO_CACHE.ready = false;
+    await refreshPhotos();
+  } catch (_) { toast('Couldn’t read that photo. Try another one.', { err: true }); }
+}
+async function deletePhoto(week, slot) {
+  const shot = weekBy(week) && weekBy(week).shots[slot];
+  const blob = shot && shot.blob;
+  const profile = ACTIVE;
+  await photoDelete(photoId(profile, week, slot));
+  PHOTO_CACHE.ready = false;
+  await refreshPhotos();
+  if (blob) toast('Photo deleted', { undo: () => { photoPut({ id: photoId(profile, week, slot), profile, week, slot, blob, at: Date.now() }).then(() => { PHOTO_CACHE.ready = false; refreshPhotos(); }); } });
+}
+
 /* ================= Progress view ================= */
 function avg7(bw) {
   return bw.map(p => { const from = addDays(p.date, -6), win = bw.filter(x => x.date >= from && x.date <= p.date);
@@ -1387,7 +1708,8 @@ function renderProgress() {
         ${U.measType ? `<button class="chip" data-act="del-meas-type">Remove ${esc(U.measType)}</button>` : ''}</div></div>
     </div></div></div></div>`;
 
-  $('#view-progress').innerHTML = hintSlot('progress') + seg + bwCard + strCard + measCard + `
+  $('#view-progress').innerHTML = hintSlot('progress') + seg + bwCard + photoCardHTML() + strCard + measCard + `
+  if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
     <div class="backup"><button class="pill pill-sm pill-ghost" data-act="export">Back up data</button><button class="pill pill-sm pill-ghost" data-act="import">Restore backup</button></div>
     <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button></div>`;
 }
@@ -1478,13 +1800,29 @@ views.addEventListener('click', e => {
         grant('set:' + U.gymDate + ':' + s.id, 10);
       } else if (REST && REST.name === ex.name) stopRest();
       save();
+      stampPrs(U.gymDate);
       if (started) { render(); toast('Workout started, timer running'); break; }
       a.classList.toggle('on', s.done); row.classList.toggle('is-done', s.done);
       if (s.done) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
       $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = num(s.weight) || '';
+      paintPrChip(row, s.pr);
+      refreshExerciseHead(item, ex); break;
+    }
+    case 'use-prev': {
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set'), s = ex && ex.sets.find(x => x.id === row.dataset.set);
+      if (!s) break;
+      const ref = lastSession(ex.name, U.gymDate);
+      const prev = ref && ref.sets[ex.sets.indexOf(s)];
+      if (!prev) break;
+      if (num(prev.weight)) s.weight = num(prev.weight);
+      if (num(prev.reps)) s.reps = num(prev.reps);
+      save();
+      if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
+      $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = num(s.weight) || '';
       refreshExerciseHead(item, ex); break;
     }
     case 'gym-start': startSession(a.dataset.day); break;
+    case 'photos-open': openPhotos(); break;
     case 'gym-next': {
       const gw = S.workouts[today()];
       if (gw && gw.guide && gw.guide.phase === 'down') finishSession();
@@ -1579,7 +1917,9 @@ views.addEventListener('input', e => {
     refreshMealSummary();
   } else if (t.dataset.sf) {
     const item = t.closest('[data-ex]'), ex = getWorkout(U.gymDate).exercises.find(x => x.id === item.dataset.ex);
-    const s = ex.sets.find(x => x.id === t.closest('[data-set]').dataset.set); s[t.dataset.sf] = num(t.value); save();
+    const row = t.closest('[data-set]');
+    const s = ex.sets.find(x => x.id === row.dataset.set); s[t.dataset.sf] = num(t.value); save();
+    if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
     refreshExerciseHead(item, ex);
   } else if (t.dataset.tf && U.tplEdit) {
     const tp = S.gym.templates[U.tplEdit].find(x => x.id === t.closest('[data-tpl]').dataset.tpl), f = t.dataset.tf;
@@ -2109,7 +2449,7 @@ $('#eyeCard').addEventListener('pointercancel', () => { eyeDrag = null; const c 
 
 /* ================= Boot ================= */
 bindChartScrub(views);
-setTab(TABS.includes(U.tab) ? U.tab : 'meals', true);
+setTab('gym', true);
 // Roll the day over if the app stays open past midnight
 let bootDay = today();
 document.addEventListener('visibilitychange', () => {
@@ -2157,6 +2497,7 @@ function chooseProfile(id) {
   }
   stopRest();
   closeTrainerDetail();
+  resetPhotos();
   STORE.picked = true;
   STORE.activeId = id;
   ACTIVE = id;
@@ -2165,6 +2506,7 @@ function chooseProfile(id) {
   $('#signIn').hidden = true;
   document.body.classList.remove('gate-wait');
   if (next.role === 'trainer') {
+    TRAINER_VISIT = false;
     persistStore();
     paintProfile();
     renderTrainer();
@@ -2178,7 +2520,7 @@ function chooseProfile(id) {
   paintProfile();
   U.mealsDate = today();
   U.gymDate = today();
-  setTab('meals', true);
+  setTab('gym', true);
   paintStrength();
 }
 function askSwitch() {
@@ -2356,6 +2698,104 @@ function rosterLogged(a) {
   return !!(a.streak || meals.done || (a.workouts && a.workouts.length) || a.bodyweight || (a.lastWorkout && a.lastWorkout.sets) || (a.book && a.book.points && a.book.points.length) || (a.strength && a.strength.points && a.strength.points.length));
 }
 let TRAINER_DATA = null;
+let TRAINER_VISIT = false;
+let TRAINER_NEWS = { workouts: [], prs: [] };
+function toneClass(kind, value) {
+  if (value == null) return 'mid';
+  if (kind === 'wo') return value >= 3 ? 'good' : value >= 2 ? 'mid' : 'bad';
+  if (kind === 'meals') return value >= 85 ? 'good' : value >= 60 ? 'mid' : 'bad';
+  if (kind === 'pr') return value > 0 ? 'good' : 'mid';
+  return value > 0.05 ? 'good' : value < -0.05 ? 'bad' : 'mid';
+}
+function weekSlice(data, monday) {
+  const end = addDays(monday, 6), inWeek = d => d >= monday && d <= end;
+  const workouts = Object.keys((data && data.workouts) || {}).filter(d => inWeek(d) && loggedWorkout(data.workouts[d]) && data.workouts[d].day !== 'rest');
+  let prs = 0;
+  workouts.forEach(d => { prs += ((data.workouts[d].prs) || []).length; });
+  let done = 0, total = 0;
+  Object.keys((data && data.days) || {}).forEach(d => {
+    if (!inWeek(d)) return;
+    const meals = (data.days[d] && data.days[d].meals) || [];
+    if (!meals.length) return;
+    total += meals.length;
+    done += meals.filter(m => m && m.done).length;
+  });
+  return { workouts: workouts.length, mealsPct: total ? Math.round(100 * done / total) : null, prs };
+}
+function avgEnding(list, end) {
+  const start = addDays(end, -6);
+  const rows = (list || []).filter(b => b && b.date >= start && b.date <= end && num(b.value) > 0);
+  if (!rows.length) return null;
+  return rows.reduce((a, b) => a + num(b.value), 0) / rows.length;
+}
+function scoreOn(data, date) {
+  const pts = strengthBook(data, '').points.filter(p => p.date <= date);
+  return pts.length ? pts[pts.length - 1].value : null;
+}
+function weekCompare(data) {
+  const src = data || {};
+  const thisMon = weekMonday(today()), lastMon = addDays(thisMon, -7);
+  const cur = weekSlice(src, thisMon), prev = weekSlice(src, lastMon);
+  const nowS = scoreOn(src, today()), thenS = scoreOn(src, addDays(lastMon, 6));
+  const bwNow = avgEnding(src.bodyweight, today()), bwThen = avgEnding(src.bodyweight, addDays(today(), -7));
+  return {
+    wo: cur.workouts, woPrev: prev.workouts,
+    meals: cur.mealsPct,
+    score: nowS != null && thenS != null ? nowS - thenS : null,
+    bw: bwNow != null && bwThen != null ? bwNow - bwThen : null,
+    prs: cur.prs,
+  };
+}
+function weekBlock(data) {
+  const w = weekCompare(data);
+  const row = (label, text, kind, value) => `<span class="wk-row"><span>${label}</span><b class="${toneClass(kind, value)}">${text}</b></span>`;
+  const scoreTxt = w.score == null ? '—' : (w.score > 0 ? '+' : w.score < 0 ? '−' : '') + fmt(Math.abs(w.score), 0);
+  const bwTxt = w.bw == null ? '—' : (w.bw > 0 ? '+' : w.bw < 0 ? '−' : '') + fmt(Math.abs(w.bw), 1) + ' kg';
+  return `<span class="wk"><span class="wk-h">This week vs last week</span>
+    ${row('Workouts', w.wo + '/3', 'wo', w.wo)}
+    ${row('Meals ticked', w.meals == null ? '—' : w.meals + '%', 'meals', w.meals)}
+    ${row('Strength score', scoreTxt, 'score', w.score)}
+    ${row('Weight avg', bwTxt, 'bw', w.bw)}
+    ${row('PRs', String(w.prs), 'pr', w.prs)}
+  </span>`;
+}
+function newsSince(data, seen) {
+  const empty = { workouts: [], prs: [] };
+  if (!seen || !data) return empty;
+  const t = Date.parse(seen);
+  if (!t) return empty;
+  const workouts = [], prs = [];
+  Object.keys(data.workouts || {}).forEach(date => {
+    const w = data.workouts[date];
+    if (!w || !loggedWorkout(w)) return;
+    const when = num(w.end) > 1e11 ? num(w.end) : Date.parse(date + 'T12:00:00');
+    if (!(when > t)) return;
+    workouts.push({ date, day: w.day || '' });
+    (w.prs || []).forEach(p => prs.push(Object.assign({ date }, p)));
+  });
+  return { workouts, prs };
+}
+function noteTrainerVisit(data) {
+  if (TRAINER_VISIT) return;
+  TRAINER_NEWS = newsSince(data, localStorage.getItem('peakfit.trainer.seen') || '');
+  localStorage.setItem('peakfit.trainer.seen', new Date().toISOString());
+  TRAINER_VISIT = true;
+}
+function newsLine() {
+  const n = TRAINER_NEWS || { workouts: [], prs: [] };
+  if (!n.workouts.length && !n.prs.length) return '';
+  const bits = [];
+  if (n.workouts.length) bits.push(n.workouts.length + (n.workouts.length === 1 ? ' workout' : ' workouts'));
+  if (n.prs.length) bits.push(n.prs.length + (n.prs.length === 1 ? ' PR' : ' PRs'));
+  return `<p class="news-line">New since you last checked: ${esc(bits.join(', '))}</p>`;
+}
+function newsDetail() {
+  const n = TRAINER_NEWS || { workouts: [], prs: [] };
+  if (!n.workouts.length && !n.prs.length) return '';
+  const rows = n.workouts.map(w => `<li><b>${esc(prettyDate(w.date) || w.date)}</b> · ${esc(dayTitle(w.day))}</li>`).join('')
+    + n.prs.map(p => `<li><b>PR</b> · ${esc(p.name)} · ${esc(prettyDate(p.date) || '')}</li>`).join('');
+  return `<section class="td-new"><h2>New since you last checked</h2><ul class="td-sets">${rows}</ul></section>`;
+}
 function trainerCard(a) {
   const meals = a.meals || {};
   const mealLine = meals.total ? meals.done + ' of ' + meals.total + ' meals ticked today' : 'No meals ticked today';
@@ -2373,6 +2813,7 @@ function trainerCard(a) {
   const cls = pct == null ? '' : pct >= 0 ? 'up' : 'down';
   return `<button type="button" class="trainer-card trainer-open" data-open-detail="adnan">
     <span class="trainer-name">${esc(a.name || 'Adnan')}</span>
+    ${weekBlock(TRAINER_DATA)}
     <span class="trainer-tick"><span class="trainer-tick-copy"><span class="tick-k">Strength score</span><span class="tick-row"><b>${n}</b><span class="tick-chg ${cls}">${chg}</span></span></span>${ready ? sparkSVG(book.points.slice(-12)) : ''}</span>
     <span class="trainer-line">${a.streak ? a.streak + ' day streak' : 'No streak yet'}</span>
     <span class="trainer-line">${mealLine}</span>
@@ -2385,13 +2826,14 @@ function paintLocalRoster() {
   if (!box) return;
   const person = localAdnan();
   TRAINER_DATA = person && person.data ? person.data : null;
+  if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
   if (!person || !person.logged) {
     if (note) { note.hidden = false; note.textContent = 'Adnan’s progress fills in here once sync is on.'; }
     box.innerHTML = '';
     return;
   }
   if (note) note.hidden = true;
-  box.innerHTML = trainerCard(person);
+  box.innerHTML = newsLine() + trainerCard(person);
 }
 let TD = { range: '3M', key: 'total', book: null };
 function closeTrainerDetail() {
@@ -2481,7 +2923,7 @@ function openTrainerDetail() {
   panel.scrollTop = 0;
   paintTrainerChart();
   paintTrainerHolds();
-  const hist = $('#tdHistory'); if (hist) hist.innerHTML = trainerHistory(data);
+  const hist = $('#tdHistory'); if (hist) hist.innerHTML = newsDetail() + trainerHistory(data);
 }
 function renderTrainer() {
   closeTrainerDetail();
@@ -2503,7 +2945,8 @@ async function loadRoster() {
     if (note) { note.hidden = false; note.textContent = 'Can’t reach the server. Adnan’s progress fills in here once you are back online.'; }
     const person = localAdnan();
     TRAINER_DATA = person && person.data ? person.data : null;
-    box.innerHTML = person && person.logged ? trainerCard(person) : '';
+    if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
+    box.innerHTML = person && person.logged ? newsLine() + trainerCard(person) : '';
     if (person && person.logged && note) note.hidden = true;
     return;
   }
@@ -2511,13 +2954,14 @@ async function loadRoster() {
   const person = athletes[0];
   const local = localAdnan();
   TRAINER_DATA = person && person.data ? person.data : (local && local.data);
+  if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
   if (!person || !person.logged) {
     if (note) { note.hidden = false; note.textContent = 'Adnan’s progress fills in here once sync is on.'; }
     box.innerHTML = '';
     return;
   }
   if (note) note.hidden = true;
-  box.innerHTML = trainerCard(person);
+  box.innerHTML = newsLine() + trainerCard(person);
 }
 function rememberOffline() {
   if (!STORE.picked || !ACTIVE || !STORE.profiles[ACTIVE]) return false;
@@ -2597,6 +3041,41 @@ $('#trainerDetail').addEventListener('click', e => {
   if (lift) { TD.key = lift.dataset.tdLift; paintTrainerChart(); }
 });
 bindChartScrub($('#trainerDetail'));
+$('#photos').addEventListener('click', e => {
+  if (e.target.closest('[data-act=photos-back]')) {
+    if (PHOTO_UI.mode === 'compare') { PHOTO_UI.mode = 'guide'; PHOTO_UI.snapTop = true; paintPhotos(); }
+    else closePhotos();
+    return;
+  }
+  if (e.target.closest('[data-act=photos-current]')) { PHOTO_UI.week = weekMonday(today()); PHOTO_UI.snapTop = true; paintPhotos(); return; }
+  if (e.target.closest('[data-act=photos-compare]')) {
+    const asc = (PHOTO_CACHE.weeks || []).slice().sort((a, b) => a.week < b.week ? -1 : 1);
+    PHOTO_UI.left = asc.length ? asc[0].week : null;
+    PHOTO_UI.right = asc.length ? asc[asc.length - 1].week : null;
+    PHOTO_UI.mode = 'compare';
+    PHOTO_UI.snapTop = true;
+    paintPhotos();
+    return;
+  }
+  const weekBtn = e.target.closest('[data-photo-week]');
+  if (weekBtn) { PHOTO_UI.mode = 'guide'; PHOTO_UI.week = weekBtn.dataset.photoWeek; PHOTO_UI.snapTop = true; paintPhotos(); return; }
+  const pose = e.target.closest('[data-photo-pose]');
+  if (pose) { PHOTO_UI.pose = pose.dataset.photoPose; paintPhotos(); return; }
+  const del = e.target.closest('[data-photo-del]');
+  if (del) deletePhoto(PHOTO_UI.week, del.dataset.photoDel);
+});
+$('#photos').addEventListener('change', e => {
+  const input = e.target.closest('input[type=file]');
+  if (input && input.files && input.files[0]) {
+    const file = input.files[0];
+    const slot = input.dataset.photoSlot;
+    input.value = '';
+    savePhoto(PHOTO_UI.week, slot, file);
+    return;
+  }
+  const side = e.target.closest('[data-photo-side]');
+  if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
+});
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 initSync();
 
