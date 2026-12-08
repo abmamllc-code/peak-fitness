@@ -920,29 +920,49 @@ function modeSeg() {
   return `<div class="seg" id="mealSeg"><span class="seg-ind" style="width:calc((100% - 12px)/2);transform:translateX(calc(${i} * (100% + 4px)))"></span>
     <button class="${i ? '' : 'on'}" data-act="meal-mode" data-m="today">Today</button><button class="${i ? 'on' : ''}" data-act="meal-mode" data-m="shop">Shopping</button></div>`;
 }
+const OIL_SWAPS = [
+  ['20g butter or oil', '20g butter or ghee'],
+  ['80g butter or oil', '80g butter or ghee'],
+  ['butter or oil (80g for the batch)', 'butter or ghee (80g for the batch)'],
+  ['Butter or oil', 'Butter or ghee'],
+];
+function marked(text) {
+  let html = esc(text || '');
+  OIL_SWAPS.forEach(([from, to]) => {
+    const f = esc(from);
+    if (html.includes(f)) html = html.split(f).join(`${f}<span class="swap">Suggested swap: ${esc(to)}</span>`);
+  });
+  return html;
+}
+function mealRow(m, featured) {
+  const info = mealGuide(m) ? `<button type="button" class="info-btn" data-act="eye" aria-label="Guide, ${esc(m.name)}"><span>i</span></button>` : '';
+  if (featured) return `<article class="next-meal" data-meal="${m.id}">
+      <p class="g-kicker">Next up</p>
+      <h2>${esc(m.name)}</h2>
+      <p class="next-items">${marked(m.items)}</p>
+      <p class="next-kcal">${num(m.cals) ? fmtInt(num(m.cals)) + ' kcal' : ''}</p>
+      <button type="button" class="pill pill-gold next-ate" data-act="tick">Ate this</button>
+      ${info}
+    </article>`;
+  return `<article class="meal-row${m.done ? ' done' : ''}" data-meal="${m.id}">
+      <button type="button" class="check" data-act="tick" aria-label="Tick off ${esc(m.name)}">${I.check}</button>
+      <div class="meal-row-copy"><b>${esc(m.name)}</b><span>${marked(m.items)}</span></div>
+      <span class="meal-row-kcal">${num(m.cals) ? fmtInt(num(m.cals)) : ''}</span>
+      ${info}
+    </article>`;
+}
 function renderMeals() {
   const date = U.mealsDate, meals = getMeals(date);
-  const rows = meals.map(m => `<div class="item${m.done ? ' done' : ''}${isOpen(m.id)}" data-meal="${m.id}">${mealHead(m)}
-      <div class="expand"><div class="expand-in"><div class="expand-body">
-        ${mealExtra(m)}
-        <div class="form-grid">
-          <div class="mini-field span4"><label>Name</label><input class="field" data-mf="name" value="${esc(m.name)}" placeholder="Meal name"></div>
-          <div class="mini-field span4"><label>What's in it</label><textarea class="field" data-mf="items" rows="2" placeholder="e.g. 4 eggs, 2 toast, avocado">${esc(m.items)}</textarea></div>
-          <div class="mini-field"><label>kcal</label><input class="field" data-mf="cals" inputmode="numeric" value="${num(m.cals) || ''}" placeholder="0"></div>
-          <div class="mini-field"><label>Protein g</label><input class="field" data-mf="p" inputmode="decimal" value="${num(m.p) || ''}" placeholder="0"></div>
-          <div class="mini-field"><label>Carbs g</label><input class="field" data-mf="c" inputmode="decimal" value="${num(m.c) || ''}" placeholder="0"></div>
-          <div class="mini-field"><label>Fat g</label><input class="field" data-mf="f" inputmode="decimal" value="${num(m.f) || ''}" placeholder="0"></div>
-        </div>
-        <div class="actions"><button class="pill pill-sm pill-danger" data-act="del-meal">Remove meal</button><button class="pill pill-sm pill-ghost" data-act="collapse">Done</button></div>
-      </div></div></div></div>`).join('');
+  const nextAt = meals.findIndex(m => !m.done);
+  const rows = meals.map((m, i) => mealRow(m, i === nextAt)).join('');
   const same = matchesPlan(date);
   $('#view-meals').innerHTML = `${dayswitch('meals', date, true)}
     ${hintSlot('meals')}
-    <div class="panel sumcard${U.sumOpen ? ' open' : ''}" id="mealSummary"><div class="summary" data-act="sum">${mealSummaryInner(date)}</div>
-      <div class="expand"><div class="expand-in"><div class="macro-detail">${macroDetail(date)}</div></div></div></div>
-    ${meals.length ? `<div class="list" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b>Add the meals you plan to eat, then tick them off as you go.</div></div>`}
+    <div class="panel sumcard mock-sum" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div>
+      <div class="macro-detail">${macroDetail(date)}</div></div>
+    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b>Add the meals you plan to eat, then tick them off as you go.</div></div>`}
     <div class="foot">
-      <button class="pill pill-gold" data-act="add-meal">${I.plus}Add meal</button>
+      <button class="pill" data-act="add-meal">${I.plus}Add meal</button>
       <button class="pill" data-act="save-plan" ${same ? 'disabled style="opacity:.45"' : ''}>Save as daily plan</button>
     </div>
     <p class="foot-note" id="planNote">${same ? 'Your daily plan. It repeats every day, ticks reset each morning.' : 'Changed for this day only. Save as daily plan to repeat it.'}</p>`;
@@ -1741,7 +1761,7 @@ function commit(focusSel) { save(); render(); afterRender(focusSel); }
 
 views.addEventListener('click', e => {
   const a = e.target.closest('[data-act]'); if (!a) return;
-  const act = a.dataset.act, item = a.closest('.item,.card,[data-ex]');
+  const act = a.dataset.act, item = a.closest('.item,.card,[data-ex],[data-meal]');
   const mealId = item && item.dataset.meal, exId = item && item.dataset.ex;
   switch (act) {
     case 'tick': {
@@ -1750,6 +1770,7 @@ views.addEventListener('click', e => {
       if (m.done) grant('meal:' + U.mealsDate + ':' + m.id, 25);
       noteDay(U.mealsDate);
       save();
+      if (U.tab === 'meals') { render(); break; }
       item.classList.toggle('done', m.done);
       if (m.done) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
       refreshMealSummary(); break;
@@ -2384,11 +2405,11 @@ function openEye(id) {
     <div class="eye-scroll" id="eyeScroll">
       ${g ? `<img class="meal-photo" src="${g.photo}" alt="${esc(g.alt)}">` : ''}
       <h2 id="eyeTitle">${esc(meal.name)}</h2>
-      ${g ? `<p class="g-lead">${esc(g.why)}</p>` : `<p class="g-lead">${esc(meal.items || 'No cook guide for this one.')}</p>`}
+      ${g ? `<p class="g-lead">${marked(g.why)} ${marked(g.batch)}</p>` : `<p class="g-lead">${marked(meal.items || 'No cook guide for this one.')}</p>`}
       ${g ? `<section class="g-block"><h3>Ingredients</h3>
         <div class="ing-table"><div class="ing-h"><span>Item</span><span>One portion</span><span>One cook</span></div>
-        ${g.ings.map(([n, a, b]) => `<div class="ing-r"><span>${esc(n)}</span><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div></section>
-        <section class="g-block"><h3>How to cook it</h3><ol class="g-steps">${cook.map(([t, d]) => `<li><b>${esc(t)}.</b> ${esc(d)}</li>`).join('') || '<li>Nothing to cook.</li>'}</ol></section>
+        ${g.ings.map(([n, a, b]) => `<div class="ing-r"><span>${marked(n)}</span><span>${marked(a)}</span><span>${marked(b)}</span></div>`).join('')}</div></section>
+        <section class="g-block"><h3>How to cook it</h3><ol class="g-steps">${cook.map(([t, d]) => `<li><b>${esc(t)}.</b> ${marked(d)}</li>`).join('') || '<li>Nothing to cook.</li>'}</ol></section>
         <section class="g-block"><h3>Boxes</h3><ol class="g-steps">${boxes.map(([t, d]) => `<li><b>${esc(t)}.</b> ${esc(d)}</li>`).join('') || keep.map(s => `<li>${esc(s)}</li>`).join('') || '<li>Nothing to box up.</li>'}</ol></section>
         ${g.safety && (g.boxAt || []).length ? `<div class="guide-safety"><b>Food safety</b><ul>${g.safety.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
         <p class="g-credit">Photo: ${esc(g.credit)} · ${esc(g.licence)}</p>` : ''}
