@@ -21,6 +21,7 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<button type="button" class="update-banner" id="updateBanner" hidden>Update available, tap to update</button>
 <div class="app" id="app">
   <header class="topbar">
     <div class="brand" aria-label="PEAK Fitness">
@@ -123,6 +124,7 @@
     <p class="trainer-note" id="trainerNote"></p>
     <div class="trainer-roster" id="trainerRoster"></div>
     <button type="button" class="switch-link" id="trainerSwitch">Switch person</button>
+    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v26 · You're up to date</span></button>
   </div>
 </div>
 <div class="trainer-detail" id="trainerDetail" hidden>

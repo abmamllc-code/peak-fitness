@@ -1709,9 +1709,10 @@ function renderProgress() {
     </div></div></div></div>`;
 
   $('#view-progress').innerHTML = hintSlot('progress') + seg + bwCard + photoCardHTML() + strCard + measCard + `
-  if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
     <div class="backup"><button class="pill pill-sm pill-ghost" data-act="export">Back up data</button><button class="pill pill-sm pill-ghost" data-act="import">Restore backup</button></div>
-    <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button></div>`;
+    <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
+      ${updateRowHTML('updateStateProgress')}</div>`;
+  if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
 }
 
 function render() {
@@ -3076,7 +3077,70 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+const APP_BUILD = 'peakfit-v26';
+let UPDATE_REG = null;
+let UPDATE_STATUS = "You're up to date";
+let updateReloading = false;
+function updateRowHTML(id) {
+  return `<button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="${id}">${esc(APP_BUILD)} · ${esc(UPDATE_STATUS)}</span></button>`;
+}
+function paintUpdateStatus() {
+  const text = APP_BUILD + ' · ' + UPDATE_STATUS;
+  ['updateStateProgress', 'updateStateTrainer'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = text; });
+  const banner = $('#updateBanner');
+  if (banner) banner.hidden = UPDATE_STATUS !== 'Update available';
+}
+function offerUpdate() {
+  UPDATE_STATUS = 'Update available';
+  paintUpdateStatus();
+}
+function watchUpdates() {
+  if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  const hadController = !!navigator.serviceWorker.controller;
+  if (hadController) {
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (updateReloading) return;
+      updateReloading = true;
+      location.reload();
+    });
+  }
+  const arm = reg => {
+    UPDATE_REG = reg;
+    const waiting = reg.waiting && navigator.serviceWorker.controller;
+    if (waiting) offerUpdate();
+    reg.addEventListener('updatefound', () => {
+      const worker = reg.installing;
+      if (!worker) return;
+      worker.addEventListener('statechange', () => {
+        if (worker.state === 'installed' && navigator.serviceWorker.controller) offerUpdate();
+      });
+    });
+  };
+  const check = () => { if (UPDATE_REG) UPDATE_REG.update().catch(() => {}); };
+  const start = () => navigator.serviceWorker.register('sw.js').then(reg => { arm(reg); check(); }).catch(() => {});
+  if (document.readyState === 'complete') start();
+  else window.addEventListener('load', start);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+  setInterval(check, 3 * 60 * 1000);
+}
+async function checkForUpdates() {
+  if (!UPDATE_REG) { UPDATE_STATUS = "You're up to date"; paintUpdateStatus(); return; }
+  UPDATE_STATUS = 'Checking…';
+  paintUpdateStatus();
+  try { await UPDATE_REG.update(); } catch (_) {}
+  if (UPDATE_REG.waiting && navigator.serviceWorker.controller) offerUpdate();
+  else { UPDATE_STATUS = "You're up to date"; paintUpdateStatus(); }
+}
+function applyUpdate() {
+  const waiting = UPDATE_REG && UPDATE_REG.waiting;
+  if (!waiting) return;
+  waiting.postMessage({ type: 'SKIP_WAITING' });
+}
+watchUpdates();
+document.addEventListener('click', e => {
+  if (e.target.closest('#updateBanner')) applyUpdate();
+  if (e.target.closest('[data-act=check-update]')) checkForUpdates();
+});
 initSync();
 
 // Exposed for testing in the console
