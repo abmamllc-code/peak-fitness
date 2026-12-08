@@ -54,7 +54,7 @@ const SEED_PLAN = () => [
   { tag: 'snack', name: 'Snack', cals: 460, p: 25, c: 63, f: 13, items: '250g full-fat Greek yogurt, 100g berries, 150g grapes, 20g honey' },
   { tag: 'pre', name: 'Pre-gym', cals: 410, p: 4, c: 108, f: 1, items: '2 bananas, 3 Medjool dates. 30–60 mins before the gym' },
   { tag: 'post', name: 'Post-gym potatoes', cals: 250, p: 6, c: 55, f: 0, items: '320g potatoes, air-fried. Straight after the gym' },
-  { tag: 'dinner', name: 'Dinner', cals: 1120, p: 53, c: 119, f: 45, items: '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or oil' },
+  { tag: 'dinner', name: 'Dinner', cals: 1120, p: 53, c: 119, f: 45, items: '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or ghee' },
 ].map(m => Object.assign({ id: uid() }, m));
 const SEED_TARGETS = () => ({ kcal: 3000, p: 130, c: 440, f: 80 });
 
@@ -241,8 +241,9 @@ function normalizeAthlete(d) {
         '320g potatoes, air-fried (few sprays of oil + seasoning). Straight after the gym',
         '320g potatoes, tossed in the leftover chicken seasoning and air-fried. Straight after the gym',
       ]],
-      dinner: ['150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or oil', [
+      dinner: ['150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or ghee', [
         '150g rice (dry weight), 150g beef mince (10% fat), 2 eggs, 20g olive oil or butter (cook with it / drizzle over rice)',
+        '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or oil',
       ]],
     };
     const patchMeals = ms => {
@@ -895,11 +896,11 @@ const MEAL_GUIDES = {
   dinner: {
     photo: 'assets/meals/dinner-mince.jpg', alt: 'White rice with beef mince and a fried egg',
     credit: 'MICDWIM YAINZ RPMMO', source: 'https://commons.wikimedia.org/wiki/File:HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E7%B7%AC%E7%94%B8%E8%87%BA_3_Minden_Row_%E6%81%86%E6%98%9F%E6%A8%93_Star_Mansion_%E7%A8%BB%E9%A6%99%E9%9B%86%E5%9C%98_Tao_Heung_Restaurant_food_steamed_beef_minced_cake_rice_n_pan-fried_egg_December_2022_Px3_04.jpg', licence: 'CC BY-SA 4.0',
-    portions: '4 portions per cook', batch: '600g 10% beef mince, 4 rice-cooker cups of rice (~600g), 80g butter or oil. Eggs fried fresh.',
+    portions: '4 portions per cook', batch: '600g 10% beef mince, 4 rice-cooker cups of rice (~600g), 80g butter or ghee. Eggs fried fresh.',
     why: 'Start the rice cooker first. Defrosted mince goes straight into the glass-bowl air fryer.',
     steps: [
       ['Rice', 'Start this first. Rice cooker. 4 rice-cooker cups of rice (about 600g). Rinse 2–3 times until the water is mostly clear. Water to the 4 line (or about 4.5 cups), and a pinch of salt. Cook. When it switches to warm, rest 10 minutes.'],
-      ['Mince', '600g defrosted 10% beef mince, straight into the air fryer glass bowl. Season with 1 tsp salt, ½ tsp pepper, 1 tsp garlic powder, 1 tsp onion powder, 1–2 tsp smoked paprika, and if you want them, mixed herbs and a splash of soy sauce. Mix and break it up. Air Fry, 200°C, 12–15 minutes. Stir and break it up every 3–4 minutes, until there is no pink. Pour off the excess fat, then stir in the butter or oil (80g for the batch).'],
+      ['Mince', '600g defrosted 10% beef mince, straight into the air fryer glass bowl. Season with 1 tsp salt, ½ tsp pepper, 1 tsp garlic powder, 1 tsp onion powder, 1–2 tsp smoked paprika, and if you want them, mixed herbs and a splash of soy sauce. Mix and break it up. Air Fry, 200°C, 12–15 minutes. Stir and break it up every 3–4 minutes, until there is no pink. Pour off the excess fat, then stir in the butter or ghee (80g for the batch).'],
       ['Box up', '4 boxes of mince and rice. Cool the rice within an hour. 1 in the fridge, freeze 3. Leave the eggs out.'],
       ['When you eat', 'Reheat until piping hot. Recrisp works well. Fry 2 eggs fresh and put them on top. Don’t refreeze.'],
     ],
@@ -908,7 +909,7 @@ const MEAL_GUIDES = {
       'Reheat until piping hot. Don’t refreeze.',
       'Use defrosted mince. Fry the eggs fresh.',
     ],
-    ings: [['Rice, dry', '150g, 1 rice-cooker cup', '600g, 4 rice-cooker cups'], ['Beef mince, 10%, defrosted', '150g', '600g'], ['Butter or oil', '20g', '80g'], ['Eggs, fried fresh', '2', 'Not in the boxes'], ['Salt, pepper, garlic powder, onion powder, smoked paprika, optional herbs and soy', 'In the bowl', 'The amounts are in the cook steps']],
+    ings: [['Rice, dry', '150g, 1 rice-cooker cup', '600g, 4 rice-cooker cups'], ['Beef mince, 10%, defrosted', '150g', '600g'], ['Butter or ghee', '20g', '80g'], ['Eggs, fried fresh', '2', 'Not in the boxes'], ['Salt, pepper, garlic powder, onion powder, smoked paprika, optional herbs and soy', 'In the bowl', 'The amounts are in the cook steps']],
     boxAt: [2],
   },
 };
@@ -920,33 +921,19 @@ function modeSeg() {
   return `<div class="seg" id="mealSeg"><span class="seg-ind" style="width:calc((100% - 12px)/2);transform:translateX(calc(${i} * (100% + 4px)))"></span>
     <button class="${i ? '' : 'on'}" data-act="meal-mode" data-m="today">Today</button><button class="${i ? 'on' : ''}" data-act="meal-mode" data-m="shop">Shopping</button></div>`;
 }
-const OIL_SWAPS = [
-  ['20g butter or oil', '20g butter or ghee'],
-  ['80g butter or oil', '80g butter or ghee'],
-  ['butter or oil (80g for the batch)', 'butter or ghee (80g for the batch)'],
-  ['Butter or oil', 'Butter or ghee'],
-];
-function marked(text) {
-  let html = esc(text || '');
-  OIL_SWAPS.forEach(([from, to]) => {
-    const f = esc(from);
-    if (html.includes(f)) html = html.split(f).join(`${f}<span class="swap">Suggested swap: ${esc(to)}</span>`);
-  });
-  return html;
-}
 function mealRow(m, featured) {
   const info = mealGuide(m) ? `<button type="button" class="info-btn" data-act="eye" aria-label="Guide, ${esc(m.name)}"><span>i</span></button>` : '';
   if (featured) return `<article class="next-meal" data-meal="${m.id}">
       <p class="g-kicker">Next up</p>
       <h2>${esc(m.name)}</h2>
-      <p class="next-items">${marked(m.items)}</p>
+      <p class="next-items">${esc(m.items)}</p>
       <p class="next-kcal">${num(m.cals) ? fmtInt(num(m.cals)) + ' kcal' : ''}</p>
       <button type="button" class="pill pill-gold next-ate" data-act="tick">Ate this</button>
       ${info}
     </article>`;
   return `<article class="meal-row${m.done ? ' done' : ''}" data-meal="${m.id}">
       <button type="button" class="check" data-act="tick" aria-label="Tick off ${esc(m.name)}">${I.check}</button>
-      <div class="meal-row-copy"><b>${esc(m.name)}</b><span>${marked(m.items)}</span></div>
+      <div class="meal-row-copy"><b>${esc(m.name)}</b><span>${esc(m.items)}</span></div>
       <span class="meal-row-kcal">${num(m.cals) ? fmtInt(num(m.cals)) : ''}</span>
       ${info}
     </article>`;
@@ -2405,11 +2392,11 @@ function openEye(id) {
     <div class="eye-scroll" id="eyeScroll">
       ${g ? `<img class="meal-photo" src="${g.photo}" alt="${esc(g.alt)}">` : ''}
       <h2 id="eyeTitle">${esc(meal.name)}</h2>
-      ${g ? `<p class="g-lead">${marked(g.why)} ${marked(g.batch)}</p>` : `<p class="g-lead">${marked(meal.items || 'No cook guide for this one.')}</p>`}
+      ${g ? `<p class="g-lead">${esc(g.why)} ${esc(g.batch)}</p>` : `<p class="g-lead">${esc(meal.items || 'No cook guide for this one.')}</p>`}
       ${g ? `<section class="g-block"><h3>Ingredients</h3>
         <div class="ing-table"><div class="ing-h"><span>Item</span><span>One portion</span><span>One cook</span></div>
-        ${g.ings.map(([n, a, b]) => `<div class="ing-r"><span>${marked(n)}</span><span>${marked(a)}</span><span>${marked(b)}</span></div>`).join('')}</div></section>
-        <section class="g-block"><h3>How to cook it</h3><ol class="g-steps">${cook.map(([t, d]) => `<li><b>${esc(t)}.</b> ${marked(d)}</li>`).join('') || '<li>Nothing to cook.</li>'}</ol></section>
+        ${g.ings.map(([n, a, b]) => `<div class="ing-r"><span>${esc(n)}</span><span>${esc(a)}</span><span>${esc(b)}</span></div>`).join('')}</div></section>
+        <section class="g-block"><h3>How to cook it</h3><ol class="g-steps">${cook.map(([t, d]) => `<li><b>${esc(t)}.</b> ${esc(d)}</li>`).join('') || '<li>Nothing to cook.</li>'}</ol></section>
         <section class="g-block"><h3>Boxes</h3><ol class="g-steps">${boxes.map(([t, d]) => `<li><b>${esc(t)}.</b> ${esc(d)}</li>`).join('') || keep.map(s => `<li>${esc(s)}</li>`).join('') || '<li>Nothing to box up.</li>'}</ol></section>
         ${g.safety && (g.boxAt || []).length ? `<div class="guide-safety"><b>Food safety</b><ul>${g.safety.map(s => `<li>${esc(s)}</li>`).join('')}</ul></div>` : ''}
         <p class="g-credit">Photo: ${esc(g.credit)} · ${esc(g.licence)}</p>` : ''}
@@ -3098,7 +3085,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v26';
+const APP_BUILD = 'peakfit-v27';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
