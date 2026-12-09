@@ -160,11 +160,6 @@ const WARM = {
   pull: ['3 minutes easy on a bike, or a brisk walk.', 'Arm swings, then 15 band pull-aparts or light face pulls.', 'Two easy sets of the lat pulldown with a light load, 8 reps. Don’t lean back.'],
   legs: ['3 minutes easy on a bike, or a brisk walk.', '10 bodyweight squats, then 10 hip hinges with your hands on your hips.', 'Two easy sets on the leg press with a light load, 8 reps. Smooth, and don’t lock the knees.'],
 };
-const DOWN = {
-  push: [['Chest', 'Doorway chest stretch, 30 seconds each side. Elbow at shoulder height, step through gently.'], ['Biceps', 'Arm straight, palm up on a bench or wall, turn the body away, 30 seconds each side.'], ['Shoulder', 'Cross-body shoulder stretch, 30 seconds each arm. Pull the arm across the chest, shoulder down.']],
-  pull: [['Lats', 'Hang from a bar, or hold a doorway overhead, 30 seconds. Let the shoulders rise and the ribs drop.'], ['Triceps', 'Overhead triceps stretch, 30 seconds each arm. Elbow points up, ribs stay down.'], ['Rear delts', 'Cross-body stretch, 30 seconds each arm, then clasp the hands behind you and open the chest for 30 seconds.']],
-  legs: [['Quads', 'Standing quad stretch, 30 seconds each side. Knees together, hips pushed slightly forward.'], ['Hamstrings', 'Hinge and reach toward the toes with a flat back, 30 seconds. Soft knees are fine. Then sit and press the knees open gently for the inner thighs, 30 seconds.'], ['Calves', 'Hands on a wall, one heel down, knee straight, 30 seconds each side. Then a second 30 with the knee softly bent.']],
-};
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
@@ -1139,7 +1134,7 @@ function dayMinutes(day) {
   const xs = S.gym.templates[day] || [];
   const rest = xs.reduce((a, x) => a + num(x.sets) * (num(x.rest) || 90), 0);
   const work = xs.reduce((a, x) => a + num(x.sets) * 45, 0);
-  return Math.round((rest + work) / 60) + 13;
+  return Math.round((rest + work) / 60) + 8;
 }
 function coachOf(ex) {
   if (!ex) return null;
@@ -1151,17 +1146,18 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs', 'down-push', 'down-pull', 'down-legs']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
   return `<figure class="ex-photo"><div class="ex-shot"><img src="${src(0)}" alt="${esc(title)}, start position" width="600" height="400"><span>Start</span></div><div class="ex-shot"><img src="${src(1)}" alt="${esc(title)}, finish position" width="600" height="400"><span>Finish</span></div></figure>`;
 }
 function guideOrder(w) {
-  return [{ phase: 'warmup', i: 0 }].concat((w.exercises || []).map((_, i) => ({ phase: 'work', i }))).concat([{ phase: 'down', i: 0 }]);
+  return [{ phase: 'warmup', i: 0 }].concat((w.exercises || []).map((_, i) => ({ phase: 'work', i })));
 }
 function guideAt(w) {
   const order = guideOrder(w), g = w.guide || { phase: 'warmup', i: 0 };
+  if (g.phase === 'down') return { order, idx: Math.max(0, order.length - 1) };
   let idx = order.findIndex(s => s.phase === g.phase && (g.phase !== 'work' || s.i === g.i));
   if (idx < 0) idx = 0;
   return { order, idx };
@@ -1299,19 +1295,12 @@ function renderGymGuide(w) {
   const step = order[idx], pct = Math.round((idx / Math.max(1, order.length - 1)) * 100);
   const bar = `<div class="g-top"><button class="pill g-close" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
     <div class="g-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
-  const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${step.phase === 'down' ? 'Finish' : 'Next'}</button></div>`;
+  const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${idx === order.length - 1 ? 'Finish' : 'Next'}</button></div>`;
   if (step.phase === 'warmup') {
     return `${bar}<p class="g-kicker">Warm up · ${DAYNAME[w.day]}</p><h2 class="gym-screen-title">Get ready</h2>
       <p class="g-lead">About 8 minutes. The easy sets are practice, not working sets, so they are not logged.</p>
       ${exercisePhoto({ push: 'warm-push', pull: 'warm-pull', legs: 'warm-legs' }[w.day], 'Warm up')}
       <ol class="g-steps">${(WARM[w.day] || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>
-      <p class="g-credit">Photos: free-exercise-db, public domain.</p>${nav}`;
-  }
-  if (step.phase === 'down') {
-    return `${bar}<p class="g-kicker">Cool down · ${DAYNAME[w.day]}</p><h2 class="gym-screen-title">Stretch</h2>
-      <p class="g-lead">About 5 minutes. Easy range, no bouncing. Breathe out as you settle into each one.</p>
-      ${exercisePhoto({ push: 'down-push', pull: 'down-pull', legs: 'down-legs' }[w.day], 'Stretch')}
-      <ol class="g-steps">${(DOWN[w.day] || []).map(([h, t]) => `<li><b>${esc(h)}.</b> ${esc(t)}</li>`).join('')}</ol>
       <p class="g-credit">Photos: free-exercise-db, public domain.</p>${nav}`;
   }
   const e = w.exercises[step.i], c = coachOf(e) || { name: e.name, muscles: 'Your lift', repText: (e.sets[0] && e.sets[0].target) || '', rest: e.rest, pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
@@ -1881,7 +1870,9 @@ views.addEventListener('click', e => {
     case 'photos-open': openPhotos(); break;
     case 'gym-next': {
       const gw = S.workouts[today()];
-      if (gw && gw.guide && gw.guide.phase === 'down') finishSession();
+      if (!gw || !gw.guide) break;
+      const at = guideAt(gw);
+      if (gw.guide.phase === 'down' || at.idx >= at.order.length - 1) finishSession();
       else shiftGuide(1); break;
     }
     case 'gym-prev': shiftGuide(-1); break;
@@ -3128,7 +3119,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v28';
+const APP_BUILD = 'peakfit-v29';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
