@@ -673,7 +673,16 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .gym-screen-title{font-size:32px;font-weight:800;letter-spacing:-.04em;line-height:1;margin:6px 0 8px}
 .gym-screen-sub,.g-lead,.g-muscles,.g-last,.g-credit{color:var(--text-muted);font-size:14px}
 .g-kicker{margin:8px 0 0;font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold)}
-.g-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.g-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 8px}
+.g-close{min-height:44px;min-width:72px;padding:0 16px;font-size:16px;font-weight:800}
+.gym-x{width:44px;height:44px;display:grid;place-items:center;color:var(--text-muted)}
+.gym-x svg,.gym-x path{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.gym-sum-list{list-style:none;margin:8px 0 18px;padding:0}
+.gym-sum-list li{display:flex;flex-direction:column;gap:2px;padding:12px 0;border-top:1px solid var(--line)}
+.gym-sum-list b{font-size:16px;font-weight:800}
+.gym-sum-list span{color:var(--text-muted);font-size:14px;font-weight:700}
+.gym-sum-list .sum-prev{color:var(--text-faint);font-size:13px}
+.gym-sum .gym-go{width:100%;min-height:72px;margin-top:8px;font-size:20px;font-weight:800}
 .g-count{font-size:13px;font-weight:700;color:var(--text-faint)}
 .g-bar{height:8px;border-radius:999px;background:var(--bg-hover);overflow:hidden;margin:12px 0 16px}
 .g-bar i{display:block;height:100%;background:var(--gold);border-radius:inherit}

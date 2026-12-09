@@ -1132,7 +1132,7 @@ function parkGym() {
 }
 function wakeGym() {
   const w = S.workouts[today()];
-  if (!w || !w.start || w.end || !w.guide || w.guide.phase === 'done') return;
+  if (!w || !w.start || w.end || !w.guide || w.guide.phase === 'done' || w.guide.open === false) return;
   if (!w.tick) { w.tick = Date.now(); save(); }
 }
 function dayMinutes(day) {
@@ -1166,23 +1166,37 @@ function guideAt(w) {
   if (idx < 0) idx = 0;
   return { order, idx };
 }
+let gymPreview = null;
 function startSession(day) {
   unlockAudio();
   const d = today(), cur = S.workouts[d];
-  if (cur && cur.start && !cur.end && cur.guide && cur.guide.phase !== 'done') {
-    if (cur.day !== day) toast(`Finish ${DAYNAME[cur.day]} first`);
+  if (cur && cur.start && !cur.end) {
+    if (cur.day !== day) { toast(`Finish ${DAYNAME[cur.day]} first`); return; }
+    if (!cur.guide || !cur.guide.phase || cur.guide.phase === 'done') cur.guide = { phase: 'warmup', i: 0, open: true };
+    else cur.guide.open = true;
     cur.tick = Date.now(); save(); U.gymDate = d; render(); window.scrollTo({ top: 0 }); return;
   }
   if (cur && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); U.gymDate = d; render(); return; }
-  S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'warmup', i: 0 } };
+  S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'warmup', i: 0, open: true } };
   S.gym.anchor = { date: d, idx: Math.max(0, CYCLE.indexOf(day)) };
   save(); U.gymDate = d; render(); window.scrollTo({ top: 0 });
+}
+function closeGym() {
+  gymPreview = null;
+  const w = S.workouts[today()];
+  if (w && w.guide && w.guide.phase === 'done') w.guide = null;
+  else if (w && w.start && !w.end) {
+    if (w.tick) { w.active = (w.active || 0) + Math.max(0, Date.now() - w.tick); delete w.tick; }
+    if (!w.guide) w.guide = { phase: 'warmup', i: 0, open: false };
+    else w.guide.open = false;
+  }
+  save(); render(); window.scrollTo({ top: 0 });
 }
 function shiftGuide(dir) {
   const w = S.workouts[today()]; if (!w || !w.guide) return;
   const { order, idx } = guideAt(w);
   const next = order[Math.max(0, Math.min(order.length - 1, idx + dir))];
-  w.guide = { phase: next.phase, i: next.i };
+  w.guide = { phase: next.phase, i: next.i, open: w.guide.open !== false };
   if (!w.tick) w.tick = Date.now();
   save(); render(); window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
 }
@@ -1198,14 +1212,15 @@ function renderGym() {
   const date = U.gymDate;
   if (date === today()) wakeGym();
   const w = S.workouts[date];
-  const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.start && !w.end;
+  const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.guide.open !== false && w.start && !w.end;
   document.body.classList.toggle('guiding', !!guiding);
   let body;
   if (date !== today()) body = renderGymLog(date, w);
   else if (w && w.guide && w.guide.phase === 'done') body = renderGymSummary(w);
   else if (guiding) body = renderGymGuide(w);
+  else if (gymPreview && !(w && w.start && !w.end)) body = renderGymPreview(gymPreview);
   else body = renderGymLand(w);
-  const hist = date === today() && !guiding && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
+  const hist = date === today() && !guiding && !gymPreview && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
   $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
 }
 function planList(day) {
@@ -1227,7 +1242,7 @@ function nextSession(from) {
 }
 function renderGymLand(w) {
   const todayDay = cycleDay(today());
-  const live = w && w.start && !w.end && w.guide && w.guide.phase !== 'done';
+  const live = w && w.start && !w.end;
   const big = day => {
     const meta = SPLIT[day], xs = S.gym.templates[day] || [];
     const on = live && w.day === day;
@@ -1282,7 +1297,7 @@ function blockList(title, items, cls) {
 function renderGymGuide(w) {
   const { order, idx } = guideAt(w);
   const step = order[idx], pct = Math.round((idx / Math.max(1, order.length - 1)) * 100);
-  const bar = `<div class="g-top"><button class="pill pill-sm" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
+  const bar = `<div class="g-top"><button class="pill g-close" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
     <div class="g-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
   const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${step.phase === 'down' ? 'Finish' : 'Next'}</button></div>`;
   if (step.phase === 'warmup') {
@@ -1318,6 +1333,30 @@ function renderGymGuide(w) {
     <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
     <section class="g-block"><h3>Log the sets</h3><p class="g-lead">Tick a set and the rest timer starts. Weight and reps are saved for next time.</p>${sets}</section>
     <p class="g-credit">Photos: free-exercise-db, public domain.</p>${nav}`;
+}
+function renderGymPreview(day) {
+  const meta = SPLIT[day];
+  const xs = S.gym.templates[day] || [];
+  const total = xs.reduce((a, t) => a + (num(t.sets) || 0), 0);
+  const rows = xs.map(t => {
+    const lib = (t.key && LIB[t.key]) || libFor(t.name);
+    const sets = num(t.sets) || (lib && lib.sets) || 0;
+    const reps = (lib && lib.repText) || t.reps || '';
+    const rest = restLabel(num(t.rest) || (lib && lib.rest) || 90);
+    const lt = lastTime(t.name, today());
+    const top = lt && topSet((lt.sets || []).filter(s => num(s.weight) > 0));
+    const prev = top && num(top.weight) ? `<span class="sum-prev">Previous top set ${esc(fmt(num(top.weight), num(top.weight) % 1 ? 1 : 0))} kg × ${esc(String(num(top.reps)))}</span>` : '';
+    return `<li><b>${esc(t.name)}</b><span>${esc(sets + ' × ' + reps + ' · ' + rest)}</span>${prev}</li>`;
+  }).join('');
+  return `<div class="gym-sum">
+    <button type="button" class="gym-x" data-act="gym-preview-close" aria-label="Close">${I.x}</button>
+    <p class="g-kicker">Today</p>
+    <h2 class="gym-screen-title">${esc(meta.title)}</h2>
+    <p class="g-muscles">${esc(meta.muscles)}</p>
+    <p class="gym-meta"><span>${total} sets</span><span>About ${dayMinutes(day)} min</span></p>
+    <ol class="gym-sum-list">${rows}</ol>
+    <button type="button" class="pill pill-gold gym-go" data-act="gym-begin" data-day="${day}">Start workout</button>
+  </div>`;
 }
 function renderGymSummary(w) {
   const sets = w.exercises.reduce((a, e) => a + e.sets.filter(loggedSet).length, 0);
@@ -1830,7 +1869,15 @@ views.addEventListener('click', e => {
       $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = num(s.weight) || '';
       refreshExerciseHead(item, ex); break;
     }
-    case 'gym-start': startSession(a.dataset.day); break;
+    case 'gym-start': {
+      const day = a.dataset.day;
+      const cur = S.workouts[today()];
+      if (cur && cur.start && !cur.end) { startSession(day); break; }
+      if (cur && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); render(); break; }
+      gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
+    }
+    case 'gym-begin': { const day = a.dataset.day || gymPreview; gymPreview = null; startSession(day); break; }
+    case 'gym-preview-close': gymPreview = null; render(); window.scrollTo({ top: 0 }); break;
     case 'photos-open': openPhotos(); break;
     case 'gym-next': {
       const gw = S.workouts[today()];
@@ -1839,11 +1886,7 @@ views.addEventListener('click', e => {
     }
     case 'gym-prev': shiftGuide(-1); break;
     case 'gym-finish': finishSession(); break;
-    case 'gym-land': {
-      const gw = S.workouts[today()];
-      if (gw && gw.guide && gw.guide.phase === 'done') gw.guide = null;
-      save(); render(); window.scrollTo({ top: 0 }); break;
-    }
+    case 'gym-land': closeGym(); break;
     case 'gym-today': U.gymDate = today(); render(); window.scrollTo({ top: 0 }); break;
     case 'session-start': {
       unlockAudio();
@@ -3085,7 +3128,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v27';
+const APP_BUILD = 'peakfit-v28';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
