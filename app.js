@@ -1471,6 +1471,7 @@ const POSES = [
 const PHOTO_TIPS = 'Monday morning, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
 let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
 let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null };
+let photoPending = null;
 let photoLoading = false, photoAgain = false;
 function weekMonday(isoDate) {
   const day = isoDate || today();
@@ -1560,17 +1561,103 @@ function resetPhotos() {
   revokePhotoUrls();
   PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
 }
+function jpegBlob(source, sw, sh) {
+  const scale = Math.min(1, 1080 / Math.max(sw, sh));
+  const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = w; canvas.height = h;
+  canvas.getContext('2d').drawImage(source, 0, 0, w, h);
+  return new Promise((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('compress')), 'image/jpeg', 0.8));
+}
 function compressPhoto(file) {
-  return createImageBitmap(file).then(bmp => new Promise((resolve, reject) => {
-    const scale = Math.min(1, 1080 / Math.max(bmp.width, bmp.height));
-    const w = Math.max(1, Math.round(bmp.width * scale));
-    const h = Math.max(1, Math.round(bmp.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = w; canvas.height = h;
-    canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
-    if (bmp.close) bmp.close();
-    canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('compress')), 'image/jpeg', 0.8);
+  return createImageBitmap(file).then(async bmp => {
+    try { return await jpegBlob(bmp, bmp.width, bmp.height); }
+    finally { if (bmp.close) bmp.close(); }
+  }).catch(() => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); jpegBlob(img, img.naturalWidth, img.naturalHeight).then(resolve, reject); };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
   }));
+}
+function photoDateHint(file) {
+  const fresh = file && file.lastModified && Date.now() - file.lastModified < 120000;
+  return readExifDate(file).then(exif => {
+    const date = exif || (!fresh && file.lastModified ? new Date(file.lastModified) : null);
+    if (!date || isNaN(date.getTime())) return '';
+    const y = date.getFullYear();
+    if (y < 2015 || date.getTime() > Date.now() + 86400000) return '';
+    return 'This photo is dated ' + DOWL[date.getDay()] + ' ' + date.getDate() + ' ' + MON[date.getMonth()] + ' ' + y + '.';
+  }).catch(() => '');
+}
+function readExifDate(file) {
+  if (!file || !file.slice) return Promise.resolve(null);
+  return file.slice(0, Math.min(file.size || 0, 262144)).arrayBuffer().then(buf => {
+    const b = new Uint8Array(buf);
+    if (b.length < 16 || b[0] !== 0xff || b[1] !== 0xd8) return null;
+    let i = 2;
+    while (i + 8 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const marker = b[i + 1];
+      if (marker === 0xda || marker === 0xd9) break;
+      const len = (b[i + 2] << 8) | b[i + 3];
+      if (len < 2 || i + 2 + len > b.length) break;
+      if (marker === 0xe1) {
+        const date = exifDateIn(b, i + 4, i + 2 + len);
+        if (date) return date;
+      }
+      i += 2 + len;
+    }
+    return null;
+  }).catch(() => null);
+}
+function exifDateIn(bytes, start, end) {
+  const ascii = (o, n) => { let s = ''; for (let i = 0; i < n && o + i < bytes.length; i++) s += String.fromCharCode(bytes[o + i]); return s; };
+  if (ascii(start, 6) !== 'Exif\0\0') return null;
+  const tiff = start + 6;
+  const le = bytes[tiff] === 0x49 && bytes[tiff + 1] === 0x49;
+  if (!le && !(bytes[tiff] === 0x4d && bytes[tiff + 1] === 0x4d)) return null;
+  const u16 = o => o + 1 >= end ? 0 : le ? bytes[o] | (bytes[o + 1] << 8) : (bytes[o] << 8) | bytes[o + 1];
+  const u32 = o => o + 3 >= end ? 0 : le ? (bytes[o] | (bytes[o + 1] << 8) | (bytes[o + 2] << 16) | (bytes[o + 3] << 24)) >>> 0 : ((bytes[o] << 24) | (bytes[o + 1] << 16) | (bytes[o + 2] << 8) | bytes[o + 3]) >>> 0;
+  if (u16(tiff + 2) !== 42) return null;
+  const parsed = (strAt, count) => {
+    if (strAt < tiff || strAt + 10 > end) return null;
+    const m = ascii(strAt, Math.min(count, 19)).match(/^(\d{4}):(\d{2}):(\d{2})/);
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3]);
+    return isNaN(d.getTime()) ? null : d;
+  };
+  const walk = off => {
+    const p = tiff + off;
+    if (p < tiff || p + 2 > end) return null;
+    const n = u16(p);
+    let taken = null, modified = null, sub = 0;
+    for (let i = 0; i < n; i++) {
+      const e = p + 2 + i * 12;
+      if (e + 12 > end) break;
+      const tag = u16(e), type = u16(e + 2), count = u32(e + 4), val = u32(e + 8);
+      if (tag === 0x8769 && type === 4) sub = val;
+      if ((tag === 0x9003 || tag === 0x0132) && type === 2 && count >= 10) {
+        const d = parsed(count <= 4 ? e + 8 : tiff + val, count);
+        if (tag === 0x9003) taken = d; else modified = d;
+      }
+    }
+    return { taken, modified, sub };
+  };
+  const first = walk(u32(tiff + 4));
+  if (!first) return null;
+  if (first.sub) {
+    const inner = walk(first.sub);
+    if (inner && inner.taken) return inner.taken;
+  }
+  return first.taken || first.modified;
+}
+function libraryWeeks() {
+  const current = weekMonday(today());
+  const set = new Set();
+  for (let i = 0; i < 52; i++) set.add(addDays(current, -7 * i));
+  (PHOTO_CACHE.weeks || []).forEach(w => { if (w && w.week) set.add(w.week); });
+  return Array.from(set).filter(w => /^\d{4}-\d{2}-\d{2}$/.test(w)).sort((a, b) => a < b ? 1 : -1);
 }
 function photoCardHTML() {
   if (!ACTIVE || isTrainer()) return '';
@@ -1592,7 +1679,26 @@ function poseBlock(week, pose) {
   const shot = week && week.shots[pose.id];
   const thumb = shot ? `<span class="pose-thumb"><img src="${shot.url}" alt="${esc(pose.line)}"></span>` : `<span class="pose-thumb">Add</span>`;
   const del = shot ? `<button type="button" class="photo-del" data-photo-del="${pose.id}" aria-label="Delete ${esc(pose.line)}">${I.x}</button>` : '';
-  return `<div class="pose${shot ? ' has' : ''}"><label class="pose-hit"><input class="pose-file" type="file" accept="image/*" capture="environment" data-photo-slot="${pose.id}" aria-label="${shot ? 'Replace' : 'Add'} ${esc(pose.line)}">${thumb}<span class="pose-line">${esc(pose.line)}</span></label>${del}</div>`;
+  return `<div class="pose${shot ? ' has' : ''}" data-pose="${pose.id}">
+    <div class="pose-top">${thumb}<span class="pose-line">${esc(pose.line)}</span>${del}</div>
+    <label class="pose-take">Take photo<input class="pose-file" type="file" accept="image/*" capture="environment" data-photo-slot="${pose.id}" data-photo-from="camera" aria-label="Take photo, ${esc(pose.line)}"></label>
+    <label class="pose-lib">Choose from library<input class="pose-file" type="file" accept="image/*" data-photo-slot="${pose.id}" data-photo-from="library" aria-label="Choose from library, ${esc(pose.line)}"></label>
+  </div>`;
+}
+function libraryPanel() {
+  if (!photoPending) return '';
+  const pose = POSES.find(p => p.id === photoPending.slot);
+  const current = weekMonday(today());
+  const opts = libraryWeeks().map(w => `<option value="${w}"${w === current ? ' selected' : ''}>${w === current ? 'This week · ' : ''}${esc(shortDate(w))}</option>`).join('');
+  const hint = photoPending.hint ? `<p class="photo-note">${esc(photoPending.hint)}</p>` : '';
+  return `<section class="photo-pick">
+    <p class="photo-kicker">Choose from library</p>
+    <h2 class="pose-line">${esc(pose ? pose.line : 'Photo')}</h2>
+    ${hint}
+    <label class="cmp-pick">Week<select data-photo-library-week>${opts}</select></label>
+    <button type="button" class="pill pill-gold photo-go" data-act="photos-save-library">Save photo</button>
+    <button type="button" class="pose-cancel" data-act="photos-cancel-library">Cancel</button>
+  </section>`;
 }
 function historyGrid() {
   const weeks = PHOTO_CACHE.weeks || [];
@@ -1612,6 +1718,7 @@ function paintGuide() {
     <h2 class="gym-screen-title">Week of ${esc(shortDate(weekDate))}</h2>
     ${current ? '' : '<button type="button" class="pill pill-sm" data-act="photos-current">This week</button>'}
     <p class="photo-tips">${esc(PHOTO_TIPS)}</p>
+    ${libraryPanel()}
     ${POSES.map(p => poseBlock(week, p)).join('')}
     <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>
     <p class="photo-h">History</p>
@@ -1654,6 +1761,7 @@ function openPhotos() {
 }
 function closePhotos() {
   PHOTO_UI.open = false;
+  photoPending = null;
   const el = $('#photos'); if (el) el.hidden = true;
 }
 async function savePhoto(week, slot, file) {
@@ -3085,13 +3193,28 @@ $('#trainerDetail').addEventListener('click', e => {
 });
 bindChartScrub($('#trainerDetail'));
 $('#photos').addEventListener('click', e => {
+  if (e.target.closest('[data-act=photos-save-library]')) {
+    if (!photoPending) return;
+    const sel = $('[data-photo-library-week]', $('#photos'));
+    const week = (sel && sel.value) || weekMonday(today());
+    const pending = photoPending;
+    photoPending = null;
+    PHOTO_UI.week = week;
+    PHOTO_UI.mode = 'guide';
+    PHOTO_UI.snapTop = true;
+    savePhoto(week, pending.slot, pending.file);
+    return;
+  }
+  if (e.target.closest('[data-act=photos-cancel-library]')) { photoPending = null; paintPhotos(); return; }
   if (e.target.closest('[data-act=photos-back]')) {
+    photoPending = null;
     if (PHOTO_UI.mode === 'compare') { PHOTO_UI.mode = 'guide'; PHOTO_UI.snapTop = true; paintPhotos(); }
     else closePhotos();
     return;
   }
   if (e.target.closest('[data-act=photos-current]')) { PHOTO_UI.week = weekMonday(today()); PHOTO_UI.snapTop = true; paintPhotos(); return; }
   if (e.target.closest('[data-act=photos-compare]')) {
+    photoPending = null;
     const asc = (PHOTO_CACHE.weeks || []).slice().sort((a, b) => a.week < b.week ? -1 : 1);
     PHOTO_UI.left = asc.length ? asc[0].week : null;
     PHOTO_UI.right = asc.length ? asc[asc.length - 1].week : null;
@@ -3101,7 +3224,7 @@ $('#photos').addEventListener('click', e => {
     return;
   }
   const weekBtn = e.target.closest('[data-photo-week]');
-  if (weekBtn) { PHOTO_UI.mode = 'guide'; PHOTO_UI.week = weekBtn.dataset.photoWeek; PHOTO_UI.snapTop = true; paintPhotos(); return; }
+  if (weekBtn) { photoPending = null; PHOTO_UI.mode = 'guide'; PHOTO_UI.week = weekBtn.dataset.photoWeek; PHOTO_UI.snapTop = true; paintPhotos(); return; }
   const pose = e.target.closest('[data-photo-pose]');
   if (pose) { PHOTO_UI.pose = pose.dataset.photoPose; paintPhotos(); return; }
   const del = e.target.closest('[data-photo-del]');
@@ -3112,14 +3235,30 @@ $('#photos').addEventListener('change', e => {
   if (input && input.files && input.files[0]) {
     const file = input.files[0];
     const slot = input.dataset.photoSlot;
+    const from = input.dataset.photoFrom;
     input.value = '';
-    savePhoto(PHOTO_UI.week, slot, file);
+    if (from === 'library') {
+      const token = {};
+      photoPending = { slot, file, hint: '', token };
+      paintPhotos();
+      photoDateHint(file).then(hint => {
+        if (!photoPending || photoPending.token !== token) return;
+        const sel = $('[data-photo-library-week]', $('#photos'));
+        const chosen = sel && sel.value;
+        photoPending.hint = hint;
+        paintPhotos();
+        const again = $('[data-photo-library-week]', $('#photos'));
+        if (again && chosen) again.value = chosen;
+      });
+      return;
+    }
+    savePhoto(PHOTO_UI.week || weekMonday(today()), slot, file);
     return;
   }
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v29';
+const APP_BUILD = 'peakfit-v30';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
