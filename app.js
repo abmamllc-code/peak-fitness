@@ -104,11 +104,11 @@ const LIB = {
     ['The bar stays close to the body.', 'The hinge stays the same the whole set.', 'Don’t jerk the weight up with the lower back.'],
     ['Standing up as you pull.', 'Rounding the back.', 'Half reps that never reach the chest.'],
     'A lighter load.', 'A pause at the chest.', ['T Bar Row', 'T-Bar Row with Handle']),
-  csrow: EX('Chest Supported Machine Row', 2, 8, '8', 180, 'Mid back, lats', 'csrow',
-    ['Chest on the pad, arms reaching to the handles.', 'Pull the handles to the lower ribs and squeeze the shoulder blades.', 'Control the weight back. Breathe out as you pull and in as it returns.'],
-    ['Chest stays on the pad.', 'Handles come to the lower ribs.', 'Squeeze the shoulder blades, then control the weight back.'],
-    ['Lifting the chest off the pad.', 'Pulling the handles up to the neck.', 'Letting the weight drop instead of controlling it back.'],
-    'A lighter load.', 'A slower return.', ['Chest Supported Row', 'Chest-Supported Machine Row']),
+  dsrow: EX('Diverging Seated Row', 2, 8, '8', 180, 'Mid back, lats', 'dsrow',
+    ['Sit tall with your chest against the pad and grab the handles.', 'Row the handles back and slightly apart toward the hips, and squeeze the shoulder blades.', 'Control the weight back. Breathe out as you row and in as it returns.'],
+    ['Sit tall, chest against the pad.', 'Row the handles back and slightly apart toward the hips.', 'Squeeze the shoulder blades, then control the weight back.'],
+    ['Leaning back off the pad.', 'Pulling the handles straight up instead of back toward the hips.', 'Letting the weight drop instead of controlling it back.'],
+    'A lighter load.', 'A slower return.', ['Diverging Row', 'Diverging Seated Machine Row']),
   cablerow: EX('Cable Seated Row', 2, 8, '8', 180, 'Mid back, lats, biceps', 'cablerow',
     ['Sit tall, knees soft, arms straight in front of you. Shoulders down before you pull.', 'Pull the handle to the lower ribs, squeeze the shoulder blades, then reach forward again.', 'Breathe out as you pull and in as you reach.'],
     ['The torso stays still. The arms do the work.', 'Don’t shrug as the handle comes in.', 'A full reach at the front of every rep.'],
@@ -160,15 +160,10 @@ const LIB = {
     ['Bouncing.', 'Bending the knees and using the quads.', 'A tiny range of motion.'],
     'Two feet if one is too hard, or a lighter load.', 'One leg at a time, or a slower lower.', ['Standing Calf Raise', 'Standing Calf Raises']),
 };
-const WARM = {
-  push: ['3 minutes easy on a bike, or a brisk walk.', 'Arm circles, 10 each way, then 10 band pull-aparts or wall slides if you have a band.', 'Two easy sets on the Smith incline press with a light load, 8 reps. Stop well short of hard.'],
-  pull: ['3 minutes easy on a bike, or a brisk walk.', 'Arm swings, then 15 band pull-aparts or light face pulls.', 'Two easy sets of the lat pulldown with a light load, 8 reps. Don’t lean back.'],
-  legs: ['3 minutes easy on a bike, or a brisk walk.', '10 bodyweight squats, then 10 hip hinges with your hands on your hips.', 'Two easy sets on the leg press with a light load, 8 reps. Smooth, and don’t lock the knees.'],
-};
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
-  pull: ['pulldown', 'csrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
+  pull: ['pulldown', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'].map(TX),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
@@ -189,6 +184,10 @@ function isOldProgramme(templates) {
 }
 function isTbarPpl(templates) {
   return isNamedProgramme(templates, TBAR_PPL, { push: 5, pull: 6, legs: 6 });
+}
+const CSROW_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'machine seated dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 'chest supported machine row', 'cable seated row', 'cable rope tricep extension', 'cable rope overhead triceps extension', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
+function isCsrowPpl(templates) {
+  return isNamedProgramme(templates, CSROW_PPL, { push: 5, pull: 6, legs: 6 });
 }
 function isPreviousPpl(templates) {
   return isNamedProgramme(templates, PREVIOUS_PPL, { push: 5, pull: 6, legs: 6 });
@@ -273,7 +272,7 @@ function normalizeAthlete(d) {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
     alignLiveSessions(out.workouts, out.gym.templates);
@@ -429,6 +428,7 @@ function alignLiveWorkout(w, templates) {
   if (!w || w.end || !w.start || !w.day) return false;
   const tpl = (templates && templates[w.day]) || [];
   let changed = false;
+  if (w.guide && w.guide.phase === 'warmup') { w.guide.phase = 'work'; w.guide.i = 0; changed = true; }
   (w.exercises || []).forEach((ex, i) => {
     const slot = tpl[i];
     if (!ex || !slot) return;
@@ -436,7 +436,8 @@ function alignLiveWorkout(w, templates) {
     const name = (lib && lib.name) || slot.name;
     if (!name) return;
     if (normExName(ex.name) === normExName(name) && (!slot.key || ex.key === slot.key)) return;
-    if (!(ex.key && LIB[ex.key]) && !libFor(ex.name)) return;
+    const oldRow = normExName(ex.name) === 't bar row' || normExName(ex.name) === 'chest supported machine row' || ex.key === 'csrow';
+    if (!(ex.key && LIB[ex.key]) && !libFor(ex.name) && !oldRow) return;
     ex.name = name;
     if (slot.key) ex.key = slot.key;
     if (num(slot.rest)) ex.rest = num(slot.rest);
@@ -585,7 +586,7 @@ const LIFT_ROWS = [
   { key: 'smith', name: 'Incline press' },
   { key: 'pulldown', name: 'Lat pulldown' },
   { key: 'tbar', name: 'T-bar row' },
-  { key: 'csrow', name: 'Chest-supported row' },
+  { key: 'dsrow', name: 'Diverging seated row' },
   { key: 'legpress', name: 'Leg press' },
   { key: 'sldl', name: 'Straight-leg deadlift' },
   { key: 'fly', name: 'Chest fly' },
@@ -609,7 +610,8 @@ function mainOf(name) {
   const n = String(name || '');
   if (/smith/i.test(n) && /incline/i.test(n)) return 'smith';
   if (/t-?\s*bar/i.test(n)) return 'tbar';
-  if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'csrow';
+  if (/diverg/i.test(n) && /row/i.test(n)) return 'dsrow';
+  if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'dsrow';
   if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
@@ -1180,7 +1182,7 @@ function dayMinutes(day) {
   const xs = S.gym.templates[day] || [];
   const rest = xs.reduce((a, x) => a + num(x.sets) * (num(x.rest) || 90), 0);
   const work = xs.reduce((a, x) => a + num(x.sets) * 45, 0);
-  return Math.round((rest + work) / 60) + 8;
+  return Math.round((rest + work) / 60);
 }
 function coachOf(ex) {
   if (!ex) return null;
@@ -1192,19 +1194,21 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'csrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
   return `<figure class="ex-photo"><div class="ex-shot"><img src="${src(0)}" alt="${esc(title)}, start position" width="600" height="400"><span>Start</span></div><div class="ex-shot"><img src="${src(1)}" alt="${esc(title)}, finish position" width="600" height="400"><span>Finish</span></div></figure>`;
 }
 function guideOrder(w) {
-  return [{ phase: 'warmup', i: 0 }].concat((w.exercises || []).map((_, i) => ({ phase: 'work', i })));
+  return (w.exercises || []).map((_, i) => ({ phase: 'work', i }));
 }
 function guideAt(w) {
-  const order = guideOrder(w), g = w.guide || { phase: 'warmup', i: 0 };
-  if (g.phase === 'down') return { order, idx: Math.max(0, order.length - 1) };
-  let idx = order.findIndex(s => s.phase === g.phase && (g.phase !== 'work' || s.i === g.i));
+  const order = guideOrder(w), g = w.guide || { phase: 'work', i: 0 };
+  if (!order.length) return { order, idx: 0 };
+  if (g.phase === 'down') return { order, idx: order.length - 1 };
+  if (g.phase === 'warmup') return { order, idx: 0 };
+  let idx = order.findIndex(s => s.phase === g.phase && s.i === g.i);
   if (idx < 0) idx = 0;
   return { order, idx };
 }
@@ -1225,7 +1229,7 @@ function startSession(day) {
   if (cur && cur.start && !cur.end) {
     if (cur.day !== day) { toast(`Finish ${DAYNAME[cur.day]} first`); return; }
     alignLiveWorkout(cur, S.gym.templates);
-    if (!cur.guide || !cur.guide.phase || cur.guide.phase === 'done') cur.guide = { phase: 'warmup', i: 0, open: true };
+    if (!cur.guide || !cur.guide.phase || cur.guide.phase === 'done' || cur.guide.phase === 'warmup') cur.guide = { phase: 'work', i: 0, open: true };
     else cur.guide.open = true;
     cur.tick = Date.now(); save(); U.gymDate = d; render(); window.scrollTo({ top: 0 }); return;
   }
@@ -1233,7 +1237,7 @@ function startSession(day) {
     if (cur.day === day) { cur.guide = { phase: 'done', i: 0 }; save(); U.gymDate = d; render(); return; }
     parkSavedSession(d, cur);
   }
-  S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'warmup', i: 0, open: true } };
+  S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'work', i: 0, open: true } };
   S.gym.anchor = { date: d, idx: Math.max(0, CYCLE.indexOf(day)) };
   save(); U.gymDate = d; render(); window.scrollTo({ top: 0 });
 }
@@ -1244,7 +1248,8 @@ function closeGym() {
   if (w && w.guide && w.guide.phase === 'done') w.guide = null;
   else if (w && w.start && !w.end) {
     if (w.tick) { w.active = (w.active || 0) + Math.max(0, Date.now() - w.tick); delete w.tick; }
-    if (!w.guide) w.guide = { phase: 'warmup', i: 0, open: false };
+    if (!w.guide) w.guide = { phase: 'work', i: 0, open: false };
+    else if (w.guide.phase === 'warmup') { w.guide.phase = 'work'; w.guide.i = 0; w.guide.open = false; }
     else w.guide.open = false;
   }
   save(); render(); window.scrollTo({ top: 0 });
@@ -1386,13 +1391,6 @@ function renderGymGuide(w) {
   const bar = `<div class="g-top"><button class="pill g-close" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
     <div class="g-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
   const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${idx === order.length - 1 ? 'Finish' : 'Next'}</button></div>`;
-  if (step.phase === 'warmup') {
-    return `${bar}<p class="g-kicker">Warm up · ${DAYNAME[w.day]}</p><h2 class="gym-screen-title">Get ready</h2>
-      <p class="g-lead">About 8 minutes. The easy sets are practice, not working sets, so they are not logged.</p>
-      ${exercisePhoto({ push: 'warm-push', pull: 'warm-pull', legs: 'warm-legs' }[w.day], 'Warm up')}
-      <ol class="g-steps">${(WARM[w.day] || []).map(t => `<li>${esc(t)}</li>`).join('')}</ol>
-      <p class="g-credit">Photos: free-exercise-db, public domain.</p>${nav}`;
-  }
   const e = w.exercises[step.i], c = coachOf(e) || { name: e.name, muscles: 'Your lift', repText: (e.sets[0] && e.sets[0].target) || '', rest: e.rest, pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
   const pres = c.repText ? `${c.sets || e.sets.length} × ${c.repText}` : `${e.sets.length} sets`;
   const sets = `<div class="sets guide-sets" data-ex="${e.id}">${e.sets.map((s, i) => `<div class="set${s.done ? ' is-done' : ''}" data-set="${s.id}"><button class="set-check${s.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${i + 1} done"><span>${i + 1}</span>${I.check}</button>
@@ -3445,7 +3443,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v36';
+const APP_BUILD = 'peakfit-v37';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
