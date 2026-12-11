@@ -103,7 +103,12 @@ const LIB = {
     ['Stand over the bar and hinge until the back is flat and the chest is up.', 'Pull the handle to the lower chest, squeeze, then lower until the arms are straight.', 'Breathe out as you pull and in as you lower.'],
     ['The bar stays close to the body.', 'The hinge stays the same the whole set.', 'Don’t jerk the weight up with the lower back.'],
     ['Standing up as you pull.', 'Rounding the back.', 'Half reps that never reach the chest.'],
-    'A chest-supported T-bar, or less weight.', 'A pause at the chest.', ['T Bar Row', 'T-Bar Row with Handle']),
+    'A lighter load.', 'A pause at the chest.', ['T Bar Row', 'T-Bar Row with Handle']),
+  csrow: EX('Chest Supported Machine Row', 2, 8, '8', 180, 'Mid back, lats', 'csrow',
+    ['Chest on the pad, arms reaching to the handles.', 'Pull the handles to the lower ribs and squeeze the shoulder blades.', 'Control the weight back. Breathe out as you pull and in as it returns.'],
+    ['Chest stays on the pad.', 'Handles come to the lower ribs.', 'Squeeze the shoulder blades, then control the weight back.'],
+    ['Lifting the chest off the pad.', 'Pulling the handles up to the neck.', 'Letting the weight drop instead of controlling it back.'],
+    'A lighter load.', 'A slower return.', ['Chest Supported Row', 'Chest-Supported Machine Row']),
   cablerow: EX('Cable Seated Row', 2, 8, '8', 180, 'Mid back, lats, biceps', 'cablerow',
     ['Sit tall, knees soft, arms straight in front of you. Shoulders down before you pull.', 'Pull the handle to the lower ribs, squeeze the shoulder blades, then reach forward again.', 'Breathe out as you pull and in as you reach.'],
     ['The torso stays still. The arms do the work.', 'Don’t shrug as the handle comes in.', 'A full reach at the front of every rep.'],
@@ -163,7 +168,7 @@ const WARM = {
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
-  pull: ['pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
+  pull: ['pulldown', 'csrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'].map(TX),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
@@ -178,8 +183,12 @@ function isNamedProgramme(templates, names, expect) {
     return list.length === expect[d] && list.every(t => names.has(normExName(t.name)));
   });
 }
+const TBAR_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'machine seated dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'cable rope overhead triceps extension', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
 function isOldProgramme(templates) {
   return isNamedProgramme(templates, OLD_PROGRAMME, { push: 6, pull: 6, legs: 6 });
+}
+function isTbarPpl(templates) {
+  return isNamedProgramme(templates, TBAR_PPL, { push: 5, pull: 6, legs: 6 });
 }
 function isPreviousPpl(templates) {
   return isNamedProgramme(templates, PREVIOUS_PPL, { push: 5, pull: 6, legs: 6 });
@@ -264,7 +273,7 @@ function normalizeAthlete(d) {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
@@ -553,6 +562,7 @@ const LIFT_ROWS = [
   { key: 'smith', name: 'Incline press' },
   { key: 'pulldown', name: 'Lat pulldown' },
   { key: 'tbar', name: 'T-bar row' },
+  { key: 'csrow', name: 'Chest-supported row' },
   { key: 'legpress', name: 'Leg press' },
   { key: 'sldl', name: 'Straight-leg deadlift' },
   { key: 'fly', name: 'Chest fly' },
@@ -576,6 +586,7 @@ function mainOf(name) {
   const n = String(name || '');
   if (/smith/i.test(n) && /incline/i.test(n)) return 'smith';
   if (/t-?\s*bar/i.test(n)) return 'tbar';
+  if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'csrow';
   if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
@@ -1158,7 +1169,7 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'csrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'warm-push', 'warm-pull', 'warm-legs']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
@@ -3409,7 +3420,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v34';
+const APP_BUILD = 'peakfit-v35';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
