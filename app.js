@@ -1172,7 +1172,12 @@ function startSession(day) {
     else cur.guide.open = true;
     cur.tick = Date.now(); save(); U.gymDate = d; render(); window.scrollTo({ top: 0 }); return;
   }
-  if (cur && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); U.gymDate = d; render(); return; }
+  if (cur && cur.end) {
+    if (cur.day === day) { cur.guide = { phase: 'done', i: 0 }; save(); U.gymDate = d; render(); return; }
+    gymPreview = day;
+    toast('Today’s session is already saved');
+    render(); window.scrollTo({ top: 0 }); return;
+  }
   S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'warmup', i: 0, open: true } };
   S.gym.anchor = { date: d, idx: Math.max(0, CYCLE.indexOf(day)) };
   save(); U.gymDate = d; render(); window.scrollTo({ top: 0 });
@@ -1251,7 +1256,7 @@ function renderGymLand(w) {
       <p class="gym-line">${esc(meta.line)}</p>
       <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
       ${planList(day)}
-      <button class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
+      <button type="button" class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
   };
   const rest = () => {
@@ -1969,8 +1974,10 @@ views.addEventListener('click', e => {
     case 'gym-start': {
       const day = a.dataset.day;
       const cur = S.workouts[today()];
-      if (cur && cur.start && !cur.end) { startSession(day); break; }
-      if (cur && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); render(); break; }
+      const same = !!(cur && cur.day === day);
+      if (same && cur.start && !cur.end) { startSession(day); break; }
+      if (same && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); render(); break; }
+      if (cur && cur.start && !cur.end) { toast(`Finish ${DAYNAME[cur.day]} first`); break; }
       gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
     }
     case 'gym-begin': { const day = a.dataset.day || gymPreview; gymPreview = null; startSession(day); break; }
@@ -3258,7 +3265,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v30';
+const APP_BUILD = 'peakfit-v31';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
