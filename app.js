@@ -194,6 +194,7 @@ function blank() {
     shop: { month: {}, week: {}, weekOf: '', extras: [] },
     days: {},                           // { 'YYYY-MM-DD': { meals: [ {id,name,cals,items,p,c,f,done} ] } }
     workouts: {},                       // { 'YYYY-MM-DD': { exercises: [ {id,name,sets:[{id,reps,weight}]} ] } }
+    saved: [],                          // earlier sessions kept when a second workout starts the same day
     bodyweight: [],                     // [ {id,date,value} ] (kg)
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
@@ -211,6 +212,7 @@ function normalizeAthlete(d) {
       shop: Object.assign(b.shop, d.shop || {}),
       days: d.days && typeof d.days === 'object' ? d.days : {},
       workouts: d.workouts && typeof d.workouts === 'object' ? d.workouts : {},
+      saved: Array.isArray(d.saved) ? d.saved.filter(w => w && w.date && w.id) : [],
       bodyweight: Array.isArray(d.bodyweight) ? d.bodyweight : [],
       measure: Object.assign(b.measure, d.measure || {}),
       xp: {
@@ -446,12 +448,17 @@ function libFor(name) {
   const k = exKey(name);
   return Object.values(LIB).find(x => exKey(x.name) === k || (x.alias || []).some(a => exKey(a) === k)) || null;
 }
+function earlierSessions(beforeDate, includeSameDay) {
+  const rows = [];
+  Object.keys(S.workouts).forEach(d => { if (d < beforeDate && S.workouts[d]) rows.push({ date: d, w: S.workouts[d] }); });
+  (S.saved || []).forEach(w => { if (w && w.date && (w.date < beforeDate || (includeSameDay && w.date === beforeDate))) rows.push({ date: w.date, w }); });
+  return rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
 function lastTime(name, beforeDate) {
   const keys = nameKeys(name);
-  const dates = Object.keys(S.workouts).filter(d => d < beforeDate).sort().reverse();
-  for (const d of dates) {
-    const e = (S.workouts[d].exercises || []).find(x => keys.has(exKey(x.name)) && loggedEx(x) && x.kind !== 'warmup' && x.kind !== 'down');
-    if (e) return { date: d, sets: e.sets.filter(loggedSet) };
+  for (const row of earlierSessions(beforeDate, true)) {
+    const e = (row.w.exercises || []).find(x => keys.has(exKey(x.name)) && loggedEx(x) && x.kind !== 'warmup' && x.kind !== 'down');
+    if (e) return { date: row.date, sets: e.sets.filter(loggedSet) };
   }
   return null;
 }
@@ -459,8 +466,8 @@ const wKey = w => String(Math.round(num(w) * 10) / 10);
 function priorSets(name, date, earlier) {
   const keys = nameKeys(name), out = [];
   const take = s => { if (s && num(s.weight) > 0 && num(s.reps) > 0 && (s.done || loggedSet(s))) out.push(s); };
-  Object.keys(S.workouts).filter(d => d < date).forEach(d => {
-    (S.workouts[d].exercises || []).forEach(ex => {
+  earlierSessions(date, true).forEach(row => {
+    (row.w.exercises || []).forEach(ex => {
       if (!keys.has(exKey(ex.name)) || ex.kind === 'warmup' || ex.kind === 'down') return;
       (ex.sets || []).forEach(take);
     });
@@ -504,9 +511,8 @@ function stampPrs(date) {
 }
 function lastSession(name, beforeDate) {
   const keys = nameKeys(name);
-  const dates = Object.keys(S.workouts).filter(d => d < beforeDate).sort().reverse();
-  for (const d of dates) {
-    const e = (S.workouts[d].exercises || []).find(x => keys.has(exKey(x.name)) && x.kind !== 'warmup' && x.kind !== 'down' && loggedEx(x));
+  for (const row of earlierSessions(beforeDate, true)) {
+    const e = (row.w.exercises || []).find(x => keys.has(exKey(x.name)) && x.kind !== 'warmup' && x.kind !== 'down' && loggedEx(x));
     if (e) return e;
   }
   return null;
@@ -613,12 +619,13 @@ function consistencyOf(src, asOf) {
   const start = addDays(asOf, -6);
   let sessions = 0;
   const workouts = (src && src.workouts) || {};
-  Object.keys(workouts).forEach(d => {
+  const countSession = (d, w) => {
     if (d < start || d > asOf) return;
-    const w = workouts[d];
     const hit = w && Array.isArray(w.exercises) && w.exercises.some(ex => ex && ex.kind !== 'warmup' && ex.kind !== 'down' && (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0)));
     if (hit || (w && w.end)) sessions++;
-  });
+  };
+  Object.keys(workouts).forEach(d => countSession(d, workouts[d]));
+  ((src && src.saved) || []).forEach(w => countSession(w && w.date, w));
   const days = (src && src.days) || {};
   let done = 0, total = 0;
   Object.keys(days).forEach(d => {
@@ -636,17 +643,22 @@ function strengthBook(data, who) {
   const latest = {}, liftPoints = {};
   LIFT_ROWS.forEach(m => { liftPoints[m.key] = []; });
   const points = [];
-  Object.keys(workouts).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).sort().forEach(date => {
-    const w = workouts[date];
-    if (!w || !Array.isArray(w.exercises)) return;
+  const byDate = {};
+  const addSession = (date, w) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || '')) || !w || !Array.isArray(w.exercises)) return;
+    (byDate[date] = byDate[date] || []).push(w);
+  };
+  Object.keys(workouts).forEach(d => addSession(d, workouts[d]));
+  ((src && src.saved) || []).forEach(w => addSession(w && w.date, w));
+  Object.keys(byDate).sort().forEach(date => {
     const dayBest = {};
-    w.exercises.forEach(ex => {
+    byDate[date].forEach(w => w.exercises.forEach(ex => {
       if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
       const key = mainOf(ex.name);
       if (!key || !liftPoints[key]) return;
       const e = bestE1(ex.sets);
       if (e > 0) dayBest[key] = Math.max(dayBest[key] || 0, e);
-    });
+    }));
     if (!Object.keys(dayBest).length) return;
     let scored = false;
     Object.keys(dayBest).forEach(key => {
@@ -1162,7 +1174,17 @@ function guideAt(w) {
   if (idx < 0) idx = 0;
   return { order, idx };
 }
-let gymPreview = null;
+let gymPreview = null, gymMove = null, gymSaved = null;
+function parkSavedSession(date, w) {
+  if (!w || !w.end) return;
+  if (!Array.isArray(S.saved)) S.saved = [];
+  const copy = JSON.parse(JSON.stringify(w));
+  delete copy.tick;
+  delete copy.guide;
+  copy.date = date;
+  copy.id = copy.id || ('kept-' + date + '-' + (copy.end || 0) + '-' + (copy.day || ''));
+  if (!S.saved.some(x => x && x.id === copy.id)) S.saved.push(copy);
+}
 function startSession(day) {
   unlockAudio();
   const d = today(), cur = S.workouts[d];
@@ -1174,9 +1196,7 @@ function startSession(day) {
   }
   if (cur && cur.end) {
     if (cur.day === day) { cur.guide = { phase: 'done', i: 0 }; save(); U.gymDate = d; render(); return; }
-    gymPreview = day;
-    toast('Today’s session is already saved');
-    render(); window.scrollTo({ top: 0 }); return;
+    parkSavedSession(d, cur);
   }
   S.workouts[d] = { day, exercises: fromTemplate(day), start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'warmup', i: 0, open: true } };
   S.gym.anchor = { date: d, idx: Math.max(0, CYCLE.indexOf(day)) };
@@ -1184,6 +1204,7 @@ function startSession(day) {
 }
 function closeGym() {
   gymPreview = null;
+  gymMove = null;
   const w = S.workouts[today()];
   if (w && w.guide && w.guide.phase === 'done') w.guide = null;
   else if (w && w.start && !w.end) {
@@ -1212,6 +1233,12 @@ function finishSession() {
 function renderGym() {
   const date = U.gymDate;
   if (date === today()) wakeGym();
+  if (gymSaved) {
+    const saved = (S.saved || []).find(x => x && x.id === gymSaved);
+    document.body.classList.remove('guiding');
+    if (!saved) gymSaved = null;
+    else { $('#view-gym').innerHTML = `${hintSlot('gym')}${renderGymLog(saved.date, saved)}`; return; }
+  }
   const w = S.workouts[date];
   const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.guide.open !== false && w.start && !w.end;
   document.body.classList.toggle('guiding', !!guiding);
@@ -1222,7 +1249,19 @@ function renderGym() {
   else if (gymPreview && !(w && w.start && !w.end)) body = renderGymPreview(gymPreview);
   else body = renderGymLand(w);
   const hist = date === today() && !guiding && !gymPreview && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
-  $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
+  $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}${moveSheetHTML()}`;
+}
+function moveSheetHTML() {
+  if (!gymMove || !DAYNAME[gymMove]) return '';
+  const name = DAYNAME[gymMove];
+  return `<div class="move-sheet" role="dialog" aria-label="Move on to ${esc(name)}">
+    <button type="button" class="move-scrim" data-act="gym-move-cancel" aria-label="Cancel"></button>
+    <div class="move-card">
+      <p class="move-copy">Today’s workout is already saved. Move on to ${esc(name)}?</p>
+      <button type="button" class="pill pill-gold move-yes" data-act="gym-move-yes" data-day="${gymMove}">Yes, start ${esc(name)}</button>
+      <button type="button" class="move-cancel" data-act="gym-move-cancel">Cancel</button>
+    </div>
+  </div>`;
 }
 function planList(day) {
   const xs = S.gym.templates[day] || [];
@@ -1277,12 +1316,16 @@ function renderGymLand(w) {
   return `<div class="gym-land">${todayCard}${rows}</div>`;
 }
 function renderGymHist(date) {
-  const hist = Object.keys(S.workouts).filter(d => d !== date && loggedWorkout(S.workouts[d])).sort().reverse().slice(0, 8);
+  const rows = [];
+  Object.keys(S.workouts).forEach(d => { if (d !== date && loggedWorkout(S.workouts[d])) rows.push({ date: d, w: S.workouts[d], act: 'goto-gym', id: d }); });
+  (S.saved || []).forEach(w => { if (w && loggedWorkout(w)) rows.push({ date: w.date, w, act: 'goto-saved', id: w.id }); });
+  rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+  const hist = rows.slice(0, 8);
   if (!hist.length) return '';
-  const n = Object.keys(S.workouts).filter(d => loggedWorkout(S.workouts[d])).length;
+  const n = rows.length;
   return `<div class="section-h"><h3>History</h3><span>${n} workouts</span></div>
-    <div class="list">${hist.map(d => { const ws = S.workouts[d]; const sets = ws.exercises.reduce((a, e) => a + e.sets.filter(loggedSet).length, 0); return `<div class="item"><div class="item-head" data-act="goto-gym" data-date="${d}">
-      <div class="item-main"><div class="item-title">${dayLabel(d)}${ws.day && DAYNAME[ws.day] ? ` <span class="faint">· ${DAYNAME[ws.day]}</span>` : ''}</div><div class="item-sub">${esc(ws.exercises.filter(loggedEx).map(e => e.name).join(', '))}</div></div>
+    <div class="list">${hist.map(row => { const ws = row.w; const sets = (ws.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0); const attr = row.act === 'goto-saved' ? `data-act="goto-saved" data-id="${esc(row.id)}"` : `data-act="goto-gym" data-date="${esc(row.id)}"`; return `<div class="item"><div class="item-head" ${attr}>
+      <div class="item-main"><div class="item-title">${dayLabel(row.date)}${ws.day && DAYNAME[ws.day] ? ` <span class="faint">· ${DAYNAME[ws.day]}</span>` : ''}</div><div class="item-sub">${esc((ws.exercises || []).filter(loggedEx).map(e => e.name).join(', '))}</div></div>
       <div class="item-val">${sets} sets${ws.dur ? ' · ' + Math.max(1, Math.round(ws.dur / 60000)) + ' min' : ''}</div>${I.chevR}</div></div>`; }).join('')}</div>`;
 }
 function renderGymLog(date, w) {
@@ -1978,8 +2021,12 @@ views.addEventListener('click', e => {
       if (same && cur.start && !cur.end) { startSession(day); break; }
       if (same && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); render(); break; }
       if (cur && cur.start && !cur.end) { toast(`Finish ${DAYNAME[cur.day]} first`); break; }
-      gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
+      if (cur && cur.end) { gymMove = day; gymPreview = null; render(); break; }
+      gymMove = null; gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
     }
+    case 'gym-move-yes': { const day = a.dataset.day || gymMove; gymMove = null; gymPreview = day; render(); window.scrollTo({ top: 0 }); break; }
+    case 'gym-move-cancel': gymMove = null; render(); break;
+    case 'goto-saved': gymSaved = a.dataset.id; gymMove = null; render(); window.scrollTo({ top: 0 }); break;
     case 'gym-begin': { const day = a.dataset.day || gymPreview; gymPreview = null; startSession(day); break; }
     case 'gym-preview-close': gymPreview = null; render(); window.scrollTo({ top: 0 }); break;
     case 'photos-open': openPhotos(); break;
@@ -1993,7 +2040,7 @@ views.addEventListener('click', e => {
     case 'gym-prev': shiftGuide(-1); break;
     case 'gym-finish': finishSession(); break;
     case 'gym-land': closeGym(); break;
-    case 'gym-today': U.gymDate = today(); render(); window.scrollTo({ top: 0 }); break;
+    case 'gym-today': gymSaved = null; gymMove = null; U.gymDate = today(); render(); window.scrollTo({ top: 0 }); break;
     case 'session-start': {
       unlockAudio();
       const w = ensureWorkout(today()); w.start = Date.now(); delete w.end; delete w.dur; U.open.delete('card-session');
@@ -2932,8 +2979,10 @@ function toneClass(kind, value) {
 function weekSlice(data, monday) {
   const end = addDays(monday, 6), inWeek = d => d >= monday && d <= end;
   const workouts = Object.keys((data && data.workouts) || {}).filter(d => inWeek(d) && loggedWorkout(data.workouts[d]) && data.workouts[d].day !== 'rest');
+  const kept = ((data && data.saved) || []).filter(w => w && inWeek(w.date) && loggedWorkout(w) && w.day !== 'rest');
   let prs = 0;
   workouts.forEach(d => { prs += ((data.workouts[d].prs) || []).length; });
+  kept.forEach(w => { prs += (w.prs || []).length; });
   let done = 0, total = 0;
   Object.keys((data && data.days) || {}).forEach(d => {
     if (!inWeek(d)) return;
@@ -2942,7 +2991,7 @@ function weekSlice(data, monday) {
     total += meals.length;
     done += meals.filter(m => m && m.done).length;
   });
-  return { workouts: workouts.length, mealsPct: total ? Math.round(100 * done / total) : null, prs };
+  return { workouts: workouts.length + kept.length, mealsPct: total ? Math.round(100 * done / total) : null, prs };
 }
 function avgEnding(list, end) {
   const start = addDays(end, -6);
@@ -3329,7 +3378,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v32';
+const APP_BUILD = 'peakfit-v33';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
