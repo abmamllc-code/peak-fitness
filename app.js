@@ -2479,41 +2479,105 @@ function runCommand(text) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const sheet = $('#voiceSheet'), vInput = $('#voiceInput'), vStatus = $('#voiceStatus'), vNote = $('#voiceNote'), micBtn = $('#micBtn');
 let rec = null, listening = false, finalText = '';
+const IPHONE_HOME_VOICE = 'Voice isn’t supported in the home-screen app on iPhone — use the keyboard mic instead';
+function iosPhone() {
+  const ua = navigator.userAgent || '';
+  return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+function homeScreen() {
+  return navigator.standalone === true || !!(window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+}
 function openSheet() { sheet.classList.add('open'); sheet.setAttribute('aria-hidden', 'false'); }
 function closeSheet() { stopListening(); sheet.classList.remove('open', 'listening'); sheet.setAttribute('aria-hidden', 'true'); micBtn.classList.remove('listening'); vInput.blur(); }
 function setStatus(t) { vStatus.textContent = t; }
-function stopListening() { listening = false; try { rec && rec.abort(); } catch (_) {} sheet.classList.remove('listening'); micBtn.classList.remove('listening'); }
+function voiceNote(t, alert) { vNote.textContent = t || ''; vNote.classList.toggle('is-alert', !!(alert && t)); }
+function stopListening() {
+  listening = false;
+  sheet.classList.remove('listening');
+  micBtn.classList.remove('listening');
+  const r = rec;
+  if (!r) return;
+  r.onend = null; r.onerror = null; r.onresult = null; r.onstart = null;
+  try { r.abort(); } catch (_) {}
+}
+function voiceFallback(message) {
+  stopListening();
+  setStatus('Type or dictate');
+  voiceNote(message, true);
+  try { vInput.focus({ preventScroll: true }); } catch (_) { try { vInput.focus(); } catch (e) {} }
+}
 function startListening() {
-  vNote.textContent = ''; vInput.value = ''; finalText = '';
-  if (!SR) {
-    setStatus('Type or dictate an update');
-    vNote.textContent = location.protocol === 'file:' ? 'Voice needs the app opened from its web link (not a file). For now, tap the box and use the keyboard’s mic to dictate.' : 'Voice capture isn’t available in this browser. Tap the box and use the keyboard’s mic to dictate, then Apply.';
-    setTimeout(() => vInput.focus(), 250); return;
+  voiceNote(''); vInput.value = ''; finalText = '';
+  if (!window.isSecureContext && location.protocol !== 'file:') {
+    voiceFallback('Voice needs a secure connection. Tap the box and use the keyboard’s mic to dictate.');
+    return;
   }
-  rec = new SR(); rec.lang = 'en-GB'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  rec.onstart = () => { listening = true; sheet.classList.add('listening'); micBtn.classList.add('listening'); setStatus('Listening…'); };
+  if (iosPhone() && homeScreen()) { voiceFallback(IPHONE_HOME_VOICE); return; }
+  if (!SR) {
+    voiceFallback(location.protocol === 'file:'
+      ? 'Voice needs the app opened from its web link (not a file). For now, tap the box and use the keyboard’s mic to dictate.'
+      : 'Voice capture isn’t available in this browser. Tap the box and use the keyboard’s mic to dictate, then Apply.');
+    return;
+  }
+  const ios = iosPhone();
+  rec = new SR();
+  rec.lang = 'en-GB';
+  rec.continuous = false;
+  rec.interimResults = !ios;
+  rec.maxAlternatives = 1;
+  let started = false, voiceError = '';
+  rec.onstart = () => { started = true; listening = true; sheet.classList.add('listening'); micBtn.classList.add('listening'); setStatus('Listening…'); };
   rec.onresult = ev => {
     let interim = ''; finalText = '';
     for (let i = 0; i < ev.results.length; i++) { const r = ev.results[i]; if (r.isFinal) finalText += r[0].transcript; else interim += r[0].transcript; }
     vInput.value = (finalText + ' ' + interim).trim(); setStatus(finalText ? 'Got it' : 'Listening…');
   };
   rec.onerror = ev => {
-    const map = { 'not-allowed': 'Microphone access is blocked. Allow it in Settings › Safari › Microphone (or for this site), or type below.', 'service-not-allowed': 'Voice isn’t allowed here. Tap the box and use the keyboard’s mic instead.', 'no-speech': 'Didn’t hear anything. Tap the mic to try again.', 'audio-capture': 'No microphone found.', network: 'Voice needs a connection on this device. Type below instead.' };
-    if (ev.error !== 'aborted') vNote.textContent = map[ev.error] || 'Voice stopped (' + ev.error + '). Type below instead.';
+    if (!ev || ev.error === 'aborted') return;
+    const map = {
+      'not-allowed': 'Microphone access is blocked. Allow it in Settings › Safari › Microphone, or type below.',
+      'service-not-allowed': ios ? 'Voice isn’t allowed on this iPhone. Tap the box and use the keyboard mic.' : 'Voice isn’t allowed here. Tap the box and use the keyboard’s mic instead.',
+      'no-speech': 'Didn’t hear anything. Tap the mic to try again.',
+      'audio-capture': 'No microphone found.',
+      network: 'Voice needs a connection on this device. Type below instead.'
+    };
+    voiceError = map[ev.error] || ('Voice stopped (' + ev.error + '). Type below instead.');
+    voiceNote(voiceError, true);
+    setStatus('Type or dictate');
   };
   rec.onend = () => {
-    const was = listening; stopListening();
+    const was = listening, err = voiceError, heard = started;
+    stopListening();
     const text = (finalText || vInput.value).trim();
-    if (was && text) apply(text); else if (was) setStatus('Tap the mic to talk, or type');
+    if (was && text && !err) { apply(text); return; }
+    if (err || !heard) {
+      if (!vNote.textContent) voiceNote(err || 'Voice didn’t start. Tap the box and use the keyboard mic.', true);
+      setStatus('Type or dictate');
+      try { vInput.focus({ preventScroll: true }); } catch (_) {}
+      return;
+    }
+    setStatus('Tap the mic to talk, or type');
   };
-  try { rec.start(); } catch (e) { vNote.textContent = 'Could not start the microphone. Type below instead.'; }
+  setStatus('Starting…');
+  sheet.classList.add('listening');
+  micBtn.classList.add('listening');
+  try { rec.start(); }
+  catch (_) { voiceFallback('Could not start the microphone. Type below instead.'); }
 }
 function apply(text) {
   const r = runCommand(text);
   if (r.ok) { setStatus('Done'); setTimeout(closeSheet, 250); }
   else { setStatus('Didn’t catch that — edit and Apply'); vInput.value = text; vNote.textContent = r.reason || 'Try phrases like the examples below.'; }
 }
-micBtn.addEventListener('click', () => { if (sheet.classList.contains('open')) { if (listening) { try { rec.stop(); } catch (_) {} } else startListening(); return; } openSheet(); startListening(); });
+micBtn.addEventListener('click', () => {
+  if (sheet.classList.contains('open')) {
+    if (listening) { try { rec && rec.stop(); } catch (_) {} return; }
+    startListening();
+    return;
+  }
+  openSheet();
+  startListening();
+});
 sheet.addEventListener('click', e => { if (e.target.hasAttribute('data-close')) closeSheet(); const h = e.target.closest('[data-hint]'); if (h) { stopListening(); vInput.value = h.dataset.hint; vInput.focus(); setStatus('Edit, then Apply'); } });
 $('#voiceForm').addEventListener('submit', e => { e.preventDefault(); stopListening(); const t = vInput.value.trim(); if (t) apply(t); });
 document.addEventListener('keydown', e => {
@@ -3265,7 +3329,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v31';
+const APP_BUILD = 'peakfit-v32';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

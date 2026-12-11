@@ -66,7 +66,7 @@
         <svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 3 8-8M15 7h5v5"/></svg><span>Progress</span>
       </button>
     </div>
-    <button class="mic" id="micBtn" aria-label="Voice update">
+    <button type="button" class="mic" id="micBtn" aria-label="Voice update">
       <span class="mic-ring"></span>
       <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>
     </button>
@@ -87,7 +87,7 @@
     <div class="sheet-grip"></div>
     <div class="voice-state">
       <div class="wave" id="wave"><i></i><i></i><i></i><i></i><i></i></div>
-      <p class="voice-status" id="voiceStatus">Listening…</p>
+      <p class="voice-status" id="voiceStatus" aria-live="polite">Listening…</p>
     </div>
     <form class="voice-form" id="voiceForm" autocomplete="off">
       <input class="field" id="voiceInput" placeholder="Say or type: tick off meal 1" enterkeyhint="go">
@@ -124,7 +124,7 @@
     <p class="trainer-note" id="trainerNote"></p>
     <div class="trainer-roster" id="trainerRoster"></div>
     <button type="button" class="switch-link" id="trainerSwitch">Switch person</button>
-    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v31 · You're up to date</span></button>
+    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v32 · You're up to date</span></button>
   </div>
 </div>
 <div class="trainer-detail" id="trainerDetail" hidden>
