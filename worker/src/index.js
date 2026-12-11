@@ -233,7 +233,8 @@ function mainOf(name) {
   const n = String(name || '');
   if (/smith/i.test(n) && /incline/i.test(n)) return 'smith';
   if (/t-?\s*bar/i.test(n)) return 'tbar';
-  if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'csrow';
+  if (/diverg/i.test(n) && /row/i.test(n)) return 'dsrow';
+  if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'dsrow';
   if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
@@ -271,8 +272,8 @@ function scoreChange(points, asOf) {
 }
 function strengthBook(data, asOf) {
   const scoreKeys = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
-  const mains = ['smith', 'pulldown', 'tbar', 'csrow', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
-  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', csrow: 'Chest-supported row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
+  const mains = ['smith', 'pulldown', 'tbar', 'dsrow', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
+  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', dsrow: 'Diverging seated row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
   const workouts = data && data.workouts && typeof data.workouts === 'object' ? data.workouts : {};
   const latest = {}, liftPoints = {};
   mains.forEach(k => { liftPoints[k] = []; });
