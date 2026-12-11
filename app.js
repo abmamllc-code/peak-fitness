@@ -276,6 +276,7 @@ function normalizeAthlete(d) {
     if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
+    alignLiveSessions(out.workouts, out.gym.templates);
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
     const tw = out.workouts[today()];
     if (tw && !tw.start && !(tw.exercises || []).some(e => (e.sets || []).some(s => s.done || num(s.weight) > 0))) delete out.workouts[today()];
@@ -424,6 +425,28 @@ function cycleDay(date) {
 const gymMin = () => { const [h, m] = String(S.gym.time || '18:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const restLabel = sec => sec >= 60 ? (sec % 60 ? fmt(sec / 60, 1) : sec / 60) + ' min rest' : sec + 's rest';
 function tplFor(name) { const k = exKey(name); for (const d of ['push', 'pull', 'legs']) { const t = (S.gym.templates[d] || []).find(x => exKey(x.name) === k); if (t) return t; } return null; }
+function alignLiveWorkout(w, templates) {
+  if (!w || w.end || !w.start || !w.day) return false;
+  const tpl = (templates && templates[w.day]) || [];
+  let changed = false;
+  (w.exercises || []).forEach((ex, i) => {
+    const slot = tpl[i];
+    if (!ex || !slot) return;
+    const lib = slot.key && LIB[slot.key];
+    const name = (lib && lib.name) || slot.name;
+    if (!name) return;
+    if (normExName(ex.name) === normExName(name) && (!slot.key || ex.key === slot.key)) return;
+    if (!(ex.key && LIB[ex.key]) && !libFor(ex.name)) return;
+    ex.name = name;
+    if (slot.key) ex.key = slot.key;
+    if (num(slot.rest)) ex.rest = num(slot.rest);
+    changed = true;
+  });
+  return changed;
+}
+function alignLiveSessions(workouts, templates) {
+  Object.keys(workouts || {}).forEach(date => alignLiveWorkout(workouts[date], templates));
+}
 function fromTemplate(day) {
   return (S.gym.templates[day] || []).map(t => ({ id: uid(), key: t.key || '', name: t.name, rest: num(t.rest) || 180, note: t.note || '',
     sets: Array.from({ length: Math.max(1, Math.min(10, num(t.sets) || 1)) }, () => ({ id: uid(), reps: '', weight: '', done: false, target: num(t.reps) || '' })) }));
@@ -1201,6 +1224,7 @@ function startSession(day) {
   const d = today(), cur = S.workouts[d];
   if (cur && cur.start && !cur.end) {
     if (cur.day !== day) { toast(`Finish ${DAYNAME[cur.day]} first`); return; }
+    alignLiveWorkout(cur, S.gym.templates);
     if (!cur.guide || !cur.guide.phase || cur.guide.phase === 'done') cur.guide = { phase: 'warmup', i: 0, open: true };
     else cur.guide.open = true;
     cur.tick = Date.now(); save(); U.gymDate = d; render(); window.scrollTo({ top: 0 }); return;
@@ -1251,6 +1275,7 @@ function renderGym() {
     else { $('#view-gym').innerHTML = `${hintSlot('gym')}${renderGymLog(saved.date, saved)}`; return; }
   }
   const w = S.workouts[date];
+  if (w && alignLiveWorkout(w, S.gym && S.gym.templates)) save();
   const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.guide.open !== false && w.start && !w.end;
   document.body.classList.toggle('guiding', !!guiding);
   let body;
@@ -3420,7 +3445,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v35';
+const APP_BUILD = 'peakfit-v36';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
