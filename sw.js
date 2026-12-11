@@ -1,7 +1,7 @@
 /* PEAK Fitness service worker — caches the app shell for offline use. */
-const CACHE = 'peakfit-v33';
+const CACHE = 'peakfit-v34';
 const SHELL = [
-  './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=peakfit-v34', './app.js?v=peakfit-v34', './manifest.webmanifest',
   './assets/icon.svg', './assets/icon-180.png', './assets/icon-192.png', './assets/icon-256.png', './assets/icon-512.png',
   './assets/icon-maskable-512.png', './assets/fonts/roboto-latin.woff2',
   './assets/meals/chicken-potatoes.jpg', './assets/meals/snack-yogurt.jpg', './assets/meals/bananas-dates.jpg',
@@ -30,13 +30,21 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req, { cache: 'no-store' }));
     return;
   }
-  // Exercise photos are not in the install list. The first view stores them here for offline use.
-  // Stale-while-revalidate: instant from cache, refresh in background.
+  const shell = req.mode === 'navigate' || /\/(index\.html|app\.js|styles\.css|sw\.js)$/.test(url.pathname);
+  // The app shell is network-first so an updated home-screen app cannot keep yesterday's HTML or script.
+  // Query strings stay part of the cache key. Other files stay stale-while-revalidate.
   e.respondWith(caches.open(CACHE).then(async cache => {
-    const hit = await cache.match(req, { ignoreSearch: true });
-    const net = fetch(req).then(res => { if (res && res.ok) cache.put(req, res.clone()); return res; }).catch(() => null);
-    if (hit) { e.waitUntil(net); return hit; }
-    const res = await net;
-    return res || (req.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+    const fresh = fetch(req, shell ? { cache: 'reload' } : undefined).then(res => {
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    }).catch(() => null);
+    if (shell) {
+      const res = await fresh;
+      return res || (await cache.match(req)) || (req.mode === 'navigate' ? cache.match('./index.html') : Response.error());
+    }
+    const hit = await cache.match(req);
+    if (hit) { e.waitUntil(fresh); return hit; }
+    const res = await fresh;
+    return res || Response.error();
   }));
 });

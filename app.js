@@ -1249,7 +1249,13 @@ function renderGym() {
   else if (gymPreview && !(w && w.start && !w.end)) body = renderGymPreview(gymPreview);
   else body = renderGymLand(w);
   const hist = date === today() && !guiding && !gymPreview && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
-  $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}${moveSheetHTML()}`;
+  $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
+  paintMoveSheet();
+}
+function paintMoveSheet() {
+  let host = $('#moveHost');
+  if (!host) { host = document.createElement('div'); host.id = 'moveHost'; document.body.appendChild(host); }
+  host.innerHTML = moveSheetHTML();
 }
 function moveSheetHTML() {
   if (!gymMove || !DAYNAME[gymMove]) return '';
@@ -1913,6 +1919,7 @@ function render() {
   else if (U.tab === 'shop') renderShop();
   else if (U.tab === 'gym') renderGym();
   else renderProgress();
+  if (U.tab !== 'gym') paintMoveSheet();
 }
 
 /* ================= Interactions ================= */
@@ -2024,10 +2031,22 @@ views.addEventListener('click', e => {
       if (cur && cur.end) { gymMove = day; gymPreview = null; render(); break; }
       gymMove = null; gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
     }
-    case 'gym-move-yes': { const day = a.dataset.day || gymMove; gymMove = null; gymPreview = day; render(); window.scrollTo({ top: 0 }); break; }
-    case 'gym-move-cancel': gymMove = null; render(); break;
+    case 'gym-move-yes': {
+      const day = a.dataset.day || gymMove;
+      const startNow = gymPreview === day;
+      gymMove = null;
+      if (startNow) { gymPreview = null; startSession(day); }
+      else { gymPreview = day; render(); window.scrollTo({ top: 0 }); }
+      break;
+    }
+    case 'gym-move-cancel': gymMove = null; gymPreview = null; render(); break;
     case 'goto-saved': gymSaved = a.dataset.id; gymMove = null; render(); window.scrollTo({ top: 0 }); break;
-    case 'gym-begin': { const day = a.dataset.day || gymPreview; gymPreview = null; startSession(day); break; }
+    case 'gym-begin': {
+      const day = a.dataset.day || gymPreview;
+      const cur = S.workouts[today()];
+      if (cur && cur.end && cur.day !== day) { gymMove = day; if (!gymPreview) gymPreview = day; render(); break; }
+      gymPreview = null; gymMove = null; startSession(day); break;
+    }
     case 'gym-preview-close': gymPreview = null; render(); window.scrollTo({ top: 0 }); break;
     case 'photos-open': openPhotos(); break;
     case 'gym-next': {
@@ -2616,6 +2635,18 @@ function apply(text) {
   if (r.ok) { setStatus('Done'); setTimeout(closeSheet, 250); }
   else { setStatus('Didn’t catch that — edit and Apply'); vInput.value = text; vNote.textContent = r.reason || 'Try phrases like the examples below.'; }
 }
+document.body.addEventListener('click', e => {
+  const yes = e.target.closest('[data-act=gym-move-yes]');
+  const no = e.target.closest('[data-act=gym-move-cancel]');
+  if (!yes && !no) return;
+  e.preventDefault();
+  if (no) { gymMove = null; gymPreview = null; render(); return; }
+  const day = yes.dataset.day || gymMove;
+  const startNow = gymPreview === day;
+  gymMove = null;
+  if (startNow) { gymPreview = null; startSession(day); }
+  else { gymPreview = day; render(); window.scrollTo({ top: 0 }); }
+});
 micBtn.addEventListener('click', () => {
   if (sheet.classList.contains('open')) {
     if (listening) { try { rec && rec.stop(); } catch (_) {} return; }
@@ -3378,7 +3409,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v33';
+const APP_BUILD = 'peakfit-v34';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
