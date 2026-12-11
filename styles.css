@@ -550,11 +550,12 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .listening .wave i{animation:wave 900ms var(--ease) infinite alternate}
 .wave i:nth-child(2){animation-delay:120ms!important}.wave i:nth-child(3){animation-delay:240ms!important}.wave i:nth-child(4){animation-delay:360ms!important}.wave i:nth-child(5){animation-delay:480ms!important}
 @keyframes wave{from{height:6px}to{height:30px}}
-.voice-status{margin:0;font-size:15px;color:var(--text-muted);text-align:center;min-height:22px}
+.voice-status{margin:0;font-size:15px;color:var(--text-muted);text-align:center;min-height:22px;line-height:1.35}
 .voice-form{display:flex;gap:8px}
 .voice-form .field{border-radius:999px;height:44px;padding:0 18px}
 .voice-form .pill{height:44px}
-.voice-note{font-size:12.5px;color:var(--text-faint);margin:10px 4px 0;min-height:0}
+.voice-note{font-size:12.5px;color:var(--text-faint);margin:10px 4px 0;min-height:0;line-height:1.4}
+.voice-note.is-alert{font-size:16px;font-weight:700;color:var(--text)}
 .voice-note:empty{display:none}
 .voice-hints{display:flex;gap:6px;flex-wrap:wrap;margin-top:14px}
 .voice-hints .chip{font-weight:400}
