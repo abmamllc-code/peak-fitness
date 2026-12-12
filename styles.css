@@ -392,6 +392,8 @@ textarea.field{height:auto;min-height:64px;padding:10px 14px;resize:none;line-he
 .meal-row-copy b{display:block;font-size:16px;font-weight:800}
 .meal-row-kcal{font-size:13px;font-weight:800;color:var(--text-faint);font-variant-numeric:tabular-nums}
 .meal-row.done b{color:var(--text-faint);text-decoration:line-through}
+.recipe-row{width:100%;text-align:left;color:inherit}
+.recipe-tip{margin:8px 0 0;font-size:15px;line-height:1.45}
 .check{width:28px;height:28px;flex:none;border-radius:999px;border:1.5px solid var(--line-strong);display:grid;place-items:center;
   transition:background 200ms var(--ease),border-color 200ms var(--ease),transform 200ms var(--ease-card)}
 .check svg{width:15px;height:15px;fill:none;stroke:var(--on-gold);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}

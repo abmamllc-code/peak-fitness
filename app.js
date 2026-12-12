@@ -957,6 +957,18 @@ const MEAL_GUIDES = {
   },
 };
 const mealGuide = m => (m && m.tag && MEAL_GUIDES[m.tag]) || null;
+const RECIPES = [{
+  id: 'mince-bowl',
+  name: 'Beef Mince Rice Bowl',
+  items: 'beef mince, garlic, cumin, paprika, salt, pepper, rice, peppers, onions, and olive oil, butter or ghee for the pan.',
+  steps: [
+    'Get the pan hot with a little olive oil, butter or ghee.',
+    'Spread the mince flat and leave it for 2 to 3 minutes so it gets a crust, then break it up.',
+    'Once browned, season with garlic, cumin, paprika, salt and pepper.',
+    'Serve over rice with peppers and onions.',
+  ],
+  tip: '5% or 10% fat mince for cutting, 20% has more flavour for bulking.',
+}];
 
 /* ================= Meals view ================= */
 function modeSeg() {
@@ -991,6 +1003,11 @@ function renderMeals() {
     <div class="panel sumcard mock-sum" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div>
       <div class="macro-detail">${macroDetail(date)}</div></div>
     ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b>Add the meals you plan to eat, then tick them off as you go.</div></div>`}
+    <div class="section-h"><h3>Recipes</h3></div>
+    ${RECIPES.map(r => `<button type="button" class="meal-row recipe-row" data-act="recipe" data-recipe="${r.id}">
+      <div class="meal-row-copy"><b>${esc(r.name)}</b><span>${esc(r.items)}</span></div>
+      <span class="info-btn" aria-hidden="true"><span>i</span></span>
+    </button>`).join('')}
     <div class="foot">
       <button class="pill" data-act="add-meal">${I.plus}Add meal</button>
       <button class="pill" data-act="save-plan" ${same ? 'disabled style="opacity:.45"' : ''}>Save as daily plan</button>
@@ -2000,6 +2017,7 @@ views.addEventListener('click', e => {
       const id = a.closest('[data-meal]') && a.closest('[data-meal]').dataset.meal;
       if (id) openEye(id); break;
     }
+    case 'recipe': e.stopPropagation(); openRecipe(a.dataset.recipe); break;
     case 'sum': { const box = $('#mealSummary'); U.sumOpen = !U.sumOpen; box.classList.toggle('open', U.sumOpen); break; }
     case 'nudge': dismissHint(a.dataset.id); break;
     case 'shop-filter': {
@@ -2704,6 +2722,41 @@ let eyeFrom = null, eyeDrag = null;
 function eyeSteps(g, which) {
   const at = g.boxAt || [];
   return g.steps.filter((_, i) => which === 'box' ? at.includes(i) : !at.includes(i));
+}
+function openRecipe(id) {
+  const r = RECIPES.find(x => x.id === id); if (!r) return;
+  const card = document.querySelector(`[data-recipe="${id}"]`);
+  const pop = $('#eyePop'), panel = $('#eyeCard');
+  panel.innerHTML = `<div class="eye-bar"><div class="card-kicker">Recipe</div><button type="button" class="eye-x" data-eye-close>${I.x}<span>Close</span></button></div>
+    <div class="eye-scroll" id="eyeScroll">
+      <h2 id="eyeTitle">${esc(r.name)}</h2>
+      <section class="g-block"><h3>Ingredients</h3><p class="g-lead">${esc(r.items)}</p></section>
+      <section class="g-block"><h3>Method</h3><ol class="g-steps">${r.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol></section>
+      <p class="recipe-tip"><b>Tip:</b> ${esc(r.tip)}</p>
+    </div>`;
+  const rect = card ? card.getBoundingClientRect() : { top: 120, left: 16, width: 300, height: 88 };
+  eyeFrom = rect;
+  pop.hidden = false;
+  panel.style.transition = 'none';
+  panel.style.transform = 'none';
+  panel.style.top = rect.top + 'px';
+  panel.style.left = rect.left + 'px';
+  panel.style.width = rect.width + 'px';
+  panel.style.height = Math.max(72, Math.min(rect.height, 140)) + 'px';
+  panel.style.opacity = '0.55';
+  pop.classList.add('open');
+  const go = () => {
+    const wide = Math.min(window.innerWidth - 24, 496);
+    panel.style.transition = '';
+    panel.style.top = '8vh';
+    panel.style.left = ((window.innerWidth - wide) / 2) + 'px';
+    panel.style.width = wide + 'px';
+    panel.style.height = '80vh';
+    panel.style.opacity = '1';
+  };
+  if (reduceMotion()) go();
+  else requestAnimationFrame(() => requestAnimationFrame(go));
+  const sc = $('#eyeScroll'); if (sc) sc.scrollTop = 0;
 }
 function openEye(id) {
   const meal = findMeal(U.mealsDate, id); if (!meal) return;
@@ -3443,7 +3496,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v37';
+const APP_BUILD = 'peakfit-v38';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
