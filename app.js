@@ -1400,8 +1400,8 @@ function lastLine(name, date) {
 const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'abcrunch']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
-  const src = n => `assets/exercises/${key}-${n}.svg`;
-  return `<figure class="ex-photo"><div class="ex-shot"><img src="${src(0)}" alt="${esc(title)}, start position" width="600" height="400"><span>Start</span></div><div class="ex-shot"><img src="${src(1)}" alt="${esc(title)}, finish position" width="600" height="400"><span>Finish</span></div></figure>`;
+  const alt = esc(title);
+  return `<figure class="ex-photo"><img class="ex-move" src="assets/exercises/${key}.webp" alt="${alt}" width="180" height="180" loading="lazy"><img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="180" height="180" loading="lazy"></figure>`;
 }
 function guideOrder(w) {
   return (w.exercises || []).map((_, i) => ({ phase: 'work', i }));
@@ -1615,7 +1615,7 @@ function renderGymGuide(w) {
     ${blockList('Avoid', c.mistakes, 'g-bad')}
     <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
     <section class="g-block"><h3>Log the sets</h3><p class="g-lead">Tick a set and the rest timer starts. Weight and reps are saved for next time.</p>${sets}</section>
-    <p class="g-credit">Illustration: PEAK. Original drawing, male figure.</p>${nav}`;
+    <p class="g-credit">Animation: ExerciseDB, 3D male model.</p>${nav}`;
 }
 function renderGymPreview(day) {
   const meta = SPLIT[day];
@@ -3687,7 +3687,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v45';
+const APP_BUILD = 'peakfit-v46';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
