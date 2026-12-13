@@ -147,11 +147,11 @@ const LIB = {
     ['Back stays on the pad.', 'Knees track over the toes.', 'Don’t lock the knees hard.'],
     ['Letting the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
     'A lighter pin.', 'A pause with the knees bent.', ['Leg Press', 'Leg Press Machine', 'Angled Machine Leg Press', 'Angled Leg Press']),
-  sldl: EX('Barbell Straight Leg Deadlift', 2, 8, '8', 180, 'Hamstrings, glutes', 'sldl',
-    ['Feet under the hips, bar at the thighs, knees almost straight.', 'Hinge and slide the bar down the legs until the hamstrings are loaded, then stand by driving the hips forward.', 'Breathe in as you hinge and out as you stand.'],
-    ['Knees stay softly straight. They don’t bend into a squat.', 'Back stays flat. The bar stays on the legs.', 'Stop when the hips can’t go back any further without the back rounding.'],
-    ['Rounding to touch the floor.', 'Turning it into a squat.', 'Bouncing out of the bottom.'],
-    'A shorter range, or less weight.', 'A pause just below the knees.', ['Stiff-Legged Barbell Deadlift', 'Stiff Leg Deadlift', 'Straight Leg Deadlift']),
+  sldl: EX('45° Back Extension', 2, 8, '8', 180, 'Glutes, hamstrings', 'sldl',
+    ['Set your hips on the pad and hinge from the hips with a flat back.', 'Rise until your body is in a straight line. Don’t arch past it, and squeeze the glutes at the top.', 'Start with bodyweight. Once 8 reps are easy, hold a plate to the chest.'],
+    ['Hips stay on the pad.', 'Flat back. Hinge from the hips.', 'Stop in a straight line and squeeze the glutes.'],
+    ['Arching past a straight line.', 'Rounding the back.', 'Letting the hips come off the pad.'],
+    'Bodyweight.', 'Hold a plate to the chest.', ['Back Extension', 'Hyperextension', '45 Degree Back Extension', 'Barbell Straight Leg Deadlift', 'Stiff-Legged Barbell Deadlift', 'Stiff Leg Deadlift', 'Straight Leg Deadlift']),
   legext: EX('Machine Seated Leg Extension', 2, 8, '8', 180, 'Quads', 'legext',
     ['Sit tall, the pad on the lower shins, knees in line with the machine’s pivot.', 'Straighten the knees, squeeze, then lower until the knees are bent again.', 'Breathe out as you straighten and in as you lower.'],
     ['Don’t swing the stack.', 'Hips stay down on the seat.', 'Control the lower. Don’t drop the weight.'],
@@ -208,6 +208,24 @@ function renameLegPress(templates) {
       if (t.name !== lib.name || t.key !== 'legpress') {
         t.name = lib.name;
         t.key = 'legpress';
+        changed = true;
+      }
+    });
+  });
+  return changed;
+}
+function renameHinge(templates) {
+  if (!templates) return false;
+  const old = new Set(['barbell straight leg deadlift', 'stiff legged barbell deadlift', 'stiff leg deadlift', 'straight leg deadlift']);
+  let changed = false;
+  ['push', 'pull', 'legs'].forEach(day => {
+    (templates[day] || []).forEach(t => {
+      if (!t) return;
+      if (t.key !== 'sldl' && !old.has(normExName(t.name))) return;
+      const lib = LIB.sldl;
+      if (t.name !== lib.name || t.key !== 'sldl') {
+        t.name = lib.name;
+        t.key = 'sldl';
         changed = true;
       }
     });
@@ -344,6 +362,7 @@ function normalizeAthlete(d) {
       out.gym.templates = seedTemplates;
     }
     renameLegPress(out.gym.templates);
+    renameHinge(out.gym.templates);
     applyLegArms(out.gym.templates, today());
     alignLiveSessions(out.workouts, out.gym.templates);
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
@@ -730,7 +749,7 @@ const LIFT_ROWS = [
   { key: 'tbar', name: 'T-bar row' },
   { key: 'dsrow', name: 'Diverging seated row' },
   { key: 'legpress', name: 'Leg press' },
-  { key: 'sldl', name: 'Straight-leg deadlift' },
+  { key: 'sldl', name: 'Back extension' },
   { key: 'fly', name: 'Chest fly' },
   { key: 'mdip', name: 'Seated dip' },
   { key: 'latraise', name: 'Lateral raise' },
@@ -756,6 +775,7 @@ function mainOf(name) {
   if (/t-?\s*bar/i.test(n)) return 'tbar';
   if (/diverg/i.test(n) && /row/i.test(n)) return 'dsrow';
   if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'dsrow';
+  if (/back extension|hyperextension/i.test(n)) return 'sldl';
   if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
@@ -3648,7 +3668,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v41';
+const APP_BUILD = 'peakfit-v42';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

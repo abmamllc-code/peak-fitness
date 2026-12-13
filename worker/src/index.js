@@ -235,6 +235,7 @@ function mainOf(name) {
   if (/t-?\s*bar/i.test(n)) return 'tbar';
   if (/diverg/i.test(n) && /row/i.test(n)) return 'dsrow';
   if (/chest/i.test(n) && /support/i.test(n) && /row/i.test(n)) return 'dsrow';
+  if (/back extension|hyperextension/i.test(n)) return 'sldl';
   if (/straight[\s-]*leg|stiff[\s-]*leg/i.test(n)) return 'sldl';
   if (/pulldown|pull-down|pull down/i.test(n)) return 'pulldown';
   if (/leg press/i.test(n)) return 'legpress';
@@ -276,7 +277,7 @@ function scoreChange(points, asOf) {
 function strengthBook(data, asOf) {
   const scoreKeys = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
   const mains = ['smith', 'pulldown', 'tbar', 'dsrow', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf', 'abcrunch'];
-  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', dsrow: 'Diverging seated row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', curl: 'Standing curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise', abcrunch: 'Ab crunch' };
+  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', dsrow: 'Diverging seated row', legpress: 'Leg press', sldl: 'Back extension', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', curl: 'Standing curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise', abcrunch: 'Ab crunch' };
   const workouts = data && data.workouts && typeof data.workouts === 'object' ? data.workouts : {};
   const latest = {}, liftPoints = {};
   mains.forEach(k => { liftPoints[k] = []; });
