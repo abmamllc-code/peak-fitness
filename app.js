@@ -1759,12 +1759,19 @@ function onScrub(e) {
 
 /* ================= Weekly progress photos (this phone only) ================= */
 const POSES = [
+  { id: 'front', line: 'Front' },
+  { id: 'bicep', line: 'Double bicep' },
+  { id: 'right', line: 'Right side' },
+  { id: 'left', line: 'Left side' },
+  { id: 'back', line: 'Back' },
+];
+const OLD_POSES = [
   { id: 'front', line: 'Front relaxed' },
   { id: 'side', line: 'Side relaxed (left side)' },
   { id: 'back', line: 'Back relaxed' },
   { id: 'flex', line: 'Front flexed (double biceps)' },
 ];
-const PHOTO_TIPS = 'Monday morning, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
+const PHOTO_TIPS = 'Sunday, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
 let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
 let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null };
 let photoPending = null;
@@ -1773,6 +1780,11 @@ function weekMonday(isoDate) {
   const day = isoDate || today();
   return addDays(day, -((parseISO(day).getDay() + 6) % 7));
 }
+function weekSunday(isoDate) {
+  const day = isoDate || today();
+  return addDays(day, -parseISO(day).getDay());
+}
+function isSunday(isoDate) { return !!isoDate && parseISO(isoDate).getDay() === 0; }
 function photoId(profile, week, slot) { return profile + '|' + week + '|' + slot; }
 function photoDb() {
   return new Promise((resolve, reject) => {
@@ -1828,7 +1840,21 @@ function groupPhotos(rows) {
   });
   return Array.from(map.values()).sort((a, b) => a.week < b.week ? 1 : -1);
 }
-function weekCount(w) { return w ? POSES.filter(p => w.shots && w.shots[p.id]).length : 0; }
+function weekCount(w) {
+  if (!w || !w.shots) return 0;
+  if (isSunday(w.week)) return POSES.filter(p => w.shots[p.id]).length;
+  return Object.keys(w.shots).length;
+}
+function sundayList() {
+  const current = weekSunday(today());
+  const set = new Set();
+  for (let i = 0; i < 53; i++) set.add(addDays(current, -7 * i));
+  (PHOTO_CACHE.weeks || []).forEach(w => { if (w && isSunday(w.week)) set.add(w.week); });
+  return Array.from(set).filter(w => /^\d{4}-\d{2}-\d{2}$/.test(w)).sort((a, b) => a < b ? 1 : -1);
+}
+function legacyWeeks() {
+  return (PHOTO_CACHE.weeks || []).filter(w => w && w.week && !isSunday(w.week));
+}
 function weekBy(date) { return (PHOTO_CACHE.weeks || []).find(w => w.week === date) || null; }
 async function refreshPhotos() {
   if (!ACTIVE || isTrainer()) return;
@@ -1948,44 +1974,39 @@ function exifDateIn(bytes, start, end) {
   }
   return first.taken || first.modified;
 }
-function libraryWeeks() {
-  const current = weekMonday(today());
-  const set = new Set();
-  for (let i = 0; i < 52; i++) set.add(addDays(current, -7 * i));
-  (PHOTO_CACHE.weeks || []).forEach(w => { if (w && w.week) set.add(w.week); });
-  return Array.from(set).filter(w => /^\d{4}-\d{2}-\d{2}$/.test(w)).sort((a, b) => a < b ? 1 : -1);
-}
+function libraryWeeks() { return sundayList(); }
 function photoCardHTML() {
   if (!ACTIVE || isTrainer()) return '';
-  const week = weekMonday(today());
-  const due = parseISO(today()).getDay() === 1;
+  const week = weekSunday(today());
+  const due = isSunday(today());
   const n = weekCount(weekBy(week));
   const ready = PHOTO_CACHE.ready && PHOTO_CACHE.profile === ACTIVE;
-  const when = due ? (n >= 4 ? 'Taken today · Monday ' + shortDate(week) : 'Due today · Monday ' + shortDate(week)) : 'Next Monday ' + shortDate(addDays(week, 7)) + '. You can still add this week.';
-  const label = !ready ? 'This week’s photos' : n >= 4 ? 'Review this week’s photos' : due ? 'Take this week’s photos' : 'Add this week’s photos';
+  const when = 'Sunday ' + shortDate(week);
+  const label = !ready ? 'Progress photos' : n >= 5 ? 'Review this Sunday' : 'Add this Sunday';
   return `<section class="photo-card${due ? ' is-due' : ''}" id="photoCard">
     <p class="photo-kicker">Progress photos</p>
-    <h2>This week’s photos</h2>
+    <h2>Sunday updates</h2>
     <p class="photo-when">${esc(when)}</p>
-    <p class="photo-count">${ready ? n + ' of 4' : '…'}</p>
+    <p class="photo-count">${ready ? n + ' of 5' : '…'}</p>
     <button type="button" class="pill pill-gold photo-go" data-act="photos-open">${esc(label)}</button>
   </section>`;
 }
-function poseBlock(week, pose) {
+function poseBlock(week, pose, editable) {
   const shot = week && week.shots[pose.id];
   const thumb = shot ? `<span class="pose-thumb"><img src="${shot.url}" alt="${esc(pose.line)}"></span>` : `<span class="pose-thumb">Add</span>`;
-  const del = shot ? `<button type="button" class="photo-del" data-photo-del="${pose.id}" aria-label="Delete ${esc(pose.line)}">${I.x}</button>` : '';
+  const del = editable && shot ? `<button type="button" class="photo-del" data-photo-del="${pose.id}" aria-label="Delete ${esc(pose.line)}">${I.x}</button>` : '';
+  const actions = editable ? `<label class="pose-take">${shot ? 'Replace photo' : 'Add photo'}<input class="pose-file" type="file" accept="image/*" capture="environment" data-photo-slot="${pose.id}" data-photo-from="camera" aria-label="${shot ? 'Replace' : 'Add'} photo, ${esc(pose.line)}"></label>
+    <label class="pose-lib">Choose from library<input class="pose-file" type="file" accept="image/*" data-photo-slot="${pose.id}" data-photo-from="library" aria-label="Choose from library, ${esc(pose.line)}"></label>` : '';
   return `<div class="pose${shot ? ' has' : ''}" data-pose="${pose.id}">
     <div class="pose-top">${thumb}<span class="pose-line">${esc(pose.line)}</span>${del}</div>
-    <label class="pose-take">Take photo<input class="pose-file" type="file" accept="image/*" capture="environment" data-photo-slot="${pose.id}" data-photo-from="camera" aria-label="Take photo, ${esc(pose.line)}"></label>
-    <label class="pose-lib">Choose from library<input class="pose-file" type="file" accept="image/*" data-photo-slot="${pose.id}" data-photo-from="library" aria-label="Choose from library, ${esc(pose.line)}"></label>
+    ${actions}
   </div>`;
 }
 function libraryPanel() {
   if (!photoPending) return '';
   const pose = POSES.find(p => p.id === photoPending.slot);
-  const current = weekMonday(today());
-  const opts = libraryWeeks().map(w => `<option value="${w}"${w === current ? ' selected' : ''}>${w === current ? 'This week · ' : ''}${esc(shortDate(w))}</option>`).join('');
+  const current = PHOTO_UI.week && isSunday(PHOTO_UI.week) ? PHOTO_UI.week : weekSunday(today());
+  const opts = libraryWeeks().map(w => `<option value="${w}"${w === current ? ' selected' : ''}>${w === weekSunday(today()) ? 'Today · ' : ''}${esc(shortDate(w))}</option>`).join('');
   const hint = photoPending.hint ? `<p class="photo-note">${esc(photoPending.hint)}</p>` : '';
   return `<section class="photo-pick">
     <p class="photo-kicker">Choose from library</p>
@@ -2002,24 +2023,37 @@ function historyGrid() {
   return `<div class="photo-grid">${weeks.map(w => {
     const shot = POSES.map(p => w.shots[p.id]).find(Boolean);
     const img = shot ? `<img src="${shot.url}" alt="">` : '<div class="ph"></div>';
-    return `<button type="button" class="photo-week" data-photo-week="${w.week}">${img}<b>${esc(shortDate(w.week))}</b><span>${weekCount(w)} of 4</span></button>`;
+    return `<button type="button" class="photo-week" data-photo-week="${w.week}" data-photo-kind="${isSunday(w.week) ? 'sunday' : 'earlier'}">${img}<b>${esc(shortDate(w.week))}</b><span>${isSunday(w.week) ? weekCount(w) + ' of 5' : weekCount(w) + ' saved'}</span></button>`;
   }).join('')}</div>`;
 }
-function paintGuide() {
-  const weekDate = PHOTO_UI.week || weekMonday(today());
-  const week = weekBy(weekDate);
-  const current = weekDate === weekMonday(today());
+function paintList() {
+  const current = weekSunday(today());
+  const sundays = sundayList();
+  const todayRow = sundays.filter(w => w === current).map(w => `<button type="button" class="sunday-row is-today" data-photo-week="${w}" data-photo-kind="sunday"><b>Today</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
+  const rest = sundays.filter(w => w !== current).map(w => `<button type="button" class="sunday-row" data-photo-week="${w}" data-photo-kind="sunday"><b>${esc(shortDate(w))}</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
+  const earlier = legacyWeeks();
+  const oldRows = earlier.map(w => `<button type="button" class="earlier-row" data-photo-week="${w.week}" data-photo-kind="earlier"><b>${esc(shortDate(w.week))}</b><span>${weekCount(w)} saved</span></button>`).join('');
   return `<button type="button" class="td-back" data-act="photos-back">Back</button>
-    <p class="photo-kicker">${current ? 'This week' : 'Earlier week'}</p>
-    <h2 class="gym-screen-title">Week of ${esc(shortDate(weekDate))}</h2>
-    ${current ? '' : '<button type="button" class="pill pill-sm" data-act="photos-current">This week</button>'}
-    <p class="photo-tips">${esc(PHOTO_TIPS)}</p>
-    ${libraryPanel()}
-    ${POSES.map(p => poseBlock(week, p)).join('')}
-    <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>
-    <p class="photo-h">History</p>
-    ${historyGrid()}
-    <button type="button" class="pill photo-compare" data-act="photos-compare">Compare weeks</button>`;
+    <p class="photo-kicker">Progress photos</p>
+    <h2 class="gym-screen-title">Sundays</h2>
+    <p class="photo-note">Each Sunday is one update. Today is included. Past Sundays you missed are listed too.</p>
+    ${todayRow}
+    ${earlier.length ? `<p class="photo-h">Earlier updates</p><p class="photo-note">Saved on their original date. Left as they were.</p>${oldRows}` : ''}
+    ${rest}
+    <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>`;
+}
+function paintGuide() {
+  const weekDate = PHOTO_UI.week || weekSunday(today());
+  const week = weekBy(weekDate);
+  const sunday = isSunday(weekDate);
+  const current = weekDate === weekSunday(today());
+  const poses = sunday ? POSES : OLD_POSES.filter(p => week && week.shots && week.shots[p.id]);
+  return `<button type="button" class="td-back" data-act="photos-back">Back</button>
+    <p class="photo-kicker">${sunday ? (current ? 'Today' : 'Sunday') : 'Earlier update'}</p>
+    <h2 class="gym-screen-title">${esc(shortDate(weekDate))}</h2>
+    ${sunday ? `<p class="photo-tips">${esc(PHOTO_TIPS)}</p>${libraryPanel()}` : '<p class="photo-note">These photos stay on their original date.</p>'}
+    ${poses.map(p => poseBlock(week, p, sunday)).join('')}
+    <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>`;
 }
 function paintCompare() {
   const weeks = (PHOTO_CACHE.weeks || []).slice().sort((a, b) => a.week < b.week ? -1 : 1);
@@ -2030,7 +2064,7 @@ function paintCompare() {
     const pic = shot ? `<img src="${shot.url}" alt="">` : '<div class="ph"></div>';
     return `<figure>${pic}<figcaption>${date ? esc(shortDate(date)) : '—'}${shot ? '' : ' · No photo'}</figcaption></figure>`;
   };
-  const weekOpts = selected => weeks.map(w => `<option value="${w.week}"${w.week === selected ? ' selected' : ''}>${esc(shortDate(w.week))} · ${weekCount(w)} of 4</option>`).join('');
+  const weekOpts = selected => weeks.map(w => `<option value="${w.week}"${w.week === selected ? ' selected' : ''}>${esc(shortDate(w.week))} · ${isSunday(w.week) ? weekCount(w) + ' of 5' : weekCount(w) + ' saved'}</option>`).join('');
   const picks = weeks.length ? `<label class="cmp-pick">First week<select data-photo-side="left">${weekOpts(PHOTO_UI.left)}</select></label>
     <label class="cmp-pick">Latest week<select data-photo-side="right">${weekOpts(PHOTO_UI.right)}</select></label>` : '<p class="photo-note">Add two weeks and you can put the same pose side by side.</p>';
   return `<button type="button" class="td-back" data-act="photos-back">Back</button>
@@ -2043,13 +2077,13 @@ function paintCompare() {
 function paintPhotos() {
   const root = $('#photosBody'); if (!root) return;
   $('#photos').hidden = false;
-  root.innerHTML = PHOTO_UI.mode === 'compare' ? paintCompare() : paintGuide();
+  root.innerHTML = PHOTO_UI.mode === 'compare' ? paintCompare() : PHOTO_UI.mode === 'guide' ? paintGuide() : paintList();
   const scroller = $('#photos'); if (scroller && PHOTO_UI.snapTop) { scroller.scrollTop = 0; PHOTO_UI.snapTop = false; }
 }
 function openPhotos() {
   PHOTO_UI.open = true;
-  PHOTO_UI.mode = 'guide';
-  PHOTO_UI.week = weekMonday(today());
+  PHOTO_UI.mode = 'list';
+  PHOTO_UI.week = weekSunday(today());
   PHOTO_UI.snapTop = true;
   $('#photos').hidden = false;
   paintPhotos();
@@ -3625,7 +3659,7 @@ $('#photos').addEventListener('click', e => {
   if (e.target.closest('[data-act=photos-save-library]')) {
     if (!photoPending) return;
     const sel = $('[data-photo-library-week]', $('#photos'));
-    const week = (sel && sel.value) || weekMonday(today());
+    const week = (sel && sel.value) || weekSunday(today());
     const pending = photoPending;
     photoPending = null;
     PHOTO_UI.week = week;
@@ -3637,11 +3671,11 @@ $('#photos').addEventListener('click', e => {
   if (e.target.closest('[data-act=photos-cancel-library]')) { photoPending = null; paintPhotos(); return; }
   if (e.target.closest('[data-act=photos-back]')) {
     photoPending = null;
-    if (PHOTO_UI.mode === 'compare') { PHOTO_UI.mode = 'guide'; PHOTO_UI.snapTop = true; paintPhotos(); }
+    if (PHOTO_UI.mode === 'compare' || PHOTO_UI.mode === 'guide') { PHOTO_UI.mode = 'list'; PHOTO_UI.snapTop = true; paintPhotos(); }
     else closePhotos();
     return;
   }
-  if (e.target.closest('[data-act=photos-current]')) { PHOTO_UI.week = weekMonday(today()); PHOTO_UI.snapTop = true; paintPhotos(); return; }
+  if (e.target.closest('[data-act=photos-current]')) { PHOTO_UI.week = weekSunday(today()); PHOTO_UI.mode = 'guide'; PHOTO_UI.snapTop = true; paintPhotos(); return; }
   if (e.target.closest('[data-act=photos-compare]')) {
     photoPending = null;
     const asc = (PHOTO_CACHE.weeks || []).slice().sort((a, b) => a.week < b.week ? -1 : 1);
@@ -3653,7 +3687,7 @@ $('#photos').addEventListener('click', e => {
     return;
   }
   const weekBtn = e.target.closest('[data-photo-week]');
-  if (weekBtn) { photoPending = null; PHOTO_UI.mode = 'guide'; PHOTO_UI.week = weekBtn.dataset.photoWeek; PHOTO_UI.snapTop = true; paintPhotos(); return; }
+  if (weekBtn) { photoPending = null; PHOTO_UI.mode = 'guide'; PHOTO_UI.week = weekBtn.dataset.photoWeek; PHOTO_UI.legacy = weekBtn.dataset.photoKind === 'earlier'; PHOTO_UI.snapTop = true; paintPhotos(); return; }
   const pose = e.target.closest('[data-photo-pose]');
   if (pose) { PHOTO_UI.pose = pose.dataset.photoPose; paintPhotos(); return; }
   const del = e.target.closest('[data-photo-del]');
@@ -3681,13 +3715,13 @@ $('#photos').addEventListener('change', e => {
       });
       return;
     }
-    savePhoto(PHOTO_UI.week || weekMonday(today()), slot, file);
+    savePhoto(PHOTO_UI.week && isSunday(PHOTO_UI.week) ? PHOTO_UI.week : weekSunday(today()), slot, file);
     return;
   }
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v46';
+const APP_BUILD = 'peakfit-v47';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
