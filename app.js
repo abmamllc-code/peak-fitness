@@ -147,11 +147,11 @@ const LIB = {
     ['Back stays on the pad.', 'Knees track over the toes.', 'Don’t lock the knees hard.'],
     ['Letting the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
     'A lighter pin.', 'A pause with the knees bent.', ['Leg Press', 'Leg Press Machine', 'Angled Machine Leg Press', 'Angled Leg Press']),
-  sldl: EX('45° Back Extension', 2, 8, '8', 180, 'Glutes, hamstrings', 'sldl',
-    ['Set your hips on the pad and hinge from the hips with a flat back.', 'Rise until your body is in a straight line. Don’t arch past it, and squeeze the glutes at the top.', 'Start with bodyweight. Once 8 reps are easy, hold a plate to the chest.'],
-    ['Hips stay on the pad.', 'Flat back. Hinge from the hips.', 'Stop in a straight line and squeeze the glutes.'],
-    ['Arching past a straight line.', 'Rounding the back.', 'Letting the hips come off the pad.'],
-    'Bodyweight.', 'Hold a plate to the chest.', ['Back Extension', 'Hyperextension', '45 Degree Back Extension', 'Barbell Straight Leg Deadlift', 'Stiff-Legged Barbell Deadlift', 'Stiff Leg Deadlift', 'Straight Leg Deadlift']),
+  sldl: EX('Machine Seated Back Extension', 2, 8, '8', 180, 'Lower back', 'sldl',
+    ['Adjust the footrest so the knees are slightly bent when you are seated.', 'Adjust the back pad height so it lines up with the shoulder blades.', 'Use the pull pin to set the start position.', 'Straighten your back before you start and keep it straight through the movement.', 'Extend backward to a comfortable stop position and return under control.'],
+    ['Knees slightly bent on the footrest.', 'Back pad lines up with the shoulder blades.', 'Back stays straight. Extend to a comfortable stop and return under control.'],
+    ['Starting with a rounded back.', 'Letting the back bend during the rep.', 'Dropping back instead of returning under control.'],
+    'A lighter pin.', 'A slower return.', ['45° Back Extension', '45 Back Extension', '45 Degree Back Extension', 'Back Extension', 'Hyperextension', 'Barbell Straight Leg Deadlift', 'Stiff-Legged Barbell Deadlift', 'Stiff Leg Deadlift', 'Straight Leg Deadlift']),
   legext: EX('Machine Seated Leg Extension', 2, 8, '8', 180, 'Quads', 'legext',
     ['Sit tall, the pad on the lower shins, knees in line with the machine’s pivot.', 'Straighten the knees, squeeze, then lower until the knees are bent again.', 'Breathe out as you straighten and in as you lower.'],
     ['Don’t swing the stack.', 'Hips stay down on the seat.', 'Control the lower. Don’t drop the weight.'],
@@ -1596,7 +1596,7 @@ function renderGymGuide(w) {
     ${blockList('Avoid', c.mistakes, 'g-bad')}
     <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
     <section class="g-block"><h3>Log the sets</h3><p class="g-lead">Tick a set and the rest timer starts. Weight and reps are saved for next time.</p>${sets}</section>
-    <p class="g-credit">${c.pose === 'legpress' ? 'Photo: Centers for Disease Control and Prevention, public domain.' : 'Photos: free-exercise-db, public domain.'}</p>${nav}`;
+    <p class="g-credit">${c.pose === 'legpress' || c.pose === 'sldl' ? 'Photo: Centers for Disease Control and Prevention, public domain.' : 'Photos: free-exercise-db, public domain.'}</p>${nav}`;
 }
 function renderGymPreview(day) {
   const meta = SPLIT[day];
@@ -3668,7 +3668,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v42';
+const APP_BUILD = 'peakfit-v43';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
