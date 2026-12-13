@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en-GB" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PEAK Fitness — food log mockup</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+  body{margin:0;background:#000;color:#fff;font-family:Roboto,system-ui,sans-serif}
+  .mock{max-width:430px;margin:0 auto;min-height:100vh;padding:18px 16px 28px}
+  .top{display:flex;align-items:baseline;gap:8px;margin-bottom:14px}
+  .top b{font-size:22px;letter-spacing:.08em}
+  .top span{color:#8d91a3;font-size:13px;font-weight:700}
+  .proposal{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#0066FF;margin:0 0 8px}
+  .sum{display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 14px}
+  .sum b{font-size:34px;letter-spacing:-.04em}
+  .sum b small{font-size:16px;color:#8d91a3;font-weight:700}
+  .sum em{font-style:normal;color:#8d91a3;font-size:13px;font-weight:700}
+  .meals{display:flex;flex-direction:column;gap:8px}
+  .meal{background:#12141c;border:1px solid #2c3040;border-radius:16px;padding:12px 14px}
+  .meal b{display:block;font-size:16px}
+  .meal span{display:block;color:#c8cbd8;font-size:13px;line-height:1.35;margin-top:2px}
+  .kcal{float:right;color:#8d91a3;font-size:13px;font-weight:800}
+  .ate{width:100%;margin-top:16px;min-height:76px;border:0;border-radius:999px;background:#0066FF;color:#fff;font:800 22px/1.1 Roboto,system-ui,sans-serif;letter-spacing:-.02em}
+  .ate.is-done{background:#12306e}
+  .collapsed{display:flex;align-items:center;justify-content:space-between;background:#12141c;border:1px solid #2c3040;border-radius:16px;padding:14px;color:#c8cbd8;font-size:14px;font-weight:700}
+  .switch{display:flex;gap:8px;margin:0 0 16px}
+  .switch button{flex:1;min-height:36px;border-radius:999px;border:1px solid #2c3040;background:transparent;color:#c8cbd8;font-weight:700}
+  .switch button.on{background:#0066FF;color:#fff;border-color:#0066FF}
+  .row{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:#12141c;border:1px solid #2c3040;border-radius:16px;padding:8px 8px 8px 10px;color:#fff}
+  .row.on b{color:#8d91a3;text-decoration:line-through}
+  .tick{width:28px;height:28px;border-radius:999px;border:2px solid #0066FF;display:grid;place-items:center;flex:none;font-size:14px}
+  .row.on .tick{background:#0066FF}
+  .row b{display:block;font-size:15px}
+  .row small{color:#8d91a3;font-weight:700}
+  .chev{width:32px;height:32px;border-radius:999px;border:1.5px solid #0066FF;background:rgba(0,102,255,.16);color:#0066FF;font:800 16px/30px Roboto,system-ui,sans-serif;text-align:center;flex:none}
+  .detail{margin:-4px 0 8px;padding:12px 14px;border-radius:0 0 16px 16px;background:#0a0c12;border:1px solid #2c3040;color:#c8cbd8;font-size:14px;line-height:1.4}
+  .detail b{display:block;color:#0066FF;font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin-bottom:4px}
+  [hidden]{display:none !important}
+</style>
+</head>
+<body>
+<div class="mock">
+  <div class="top"><b>PEAK</b><span>Fitness · proposal, not live</span></div>
+  <div class="switch">
+    <button type="button" id="tabA" class="on">One tap</button>
+    <button type="button" id="tabB">Checklist</button>
+  </div>
+
+  <section id="viewA">
+    <p class="proposal">One tap for the day</p>
+    <div class="sum"><b id="eatenKcal">0 <small>/ 3,000 kcal</small></b><em id="eatenCount">0 of 5 meals</em></div>
+    <div class="meals" id="mealCards"></div>
+    <div class="collapsed" id="collapsed" hidden><span>5 meals logged · 2,990 kcal</span><span>Show</span></div>
+    <button type="button" class="ate" id="ateBtn">I've eaten, hit my calories</button>
+  </section>
+
+  <section id="viewB" hidden>
+    <p class="proposal">Compact checklist</p>
+    <div class="sum"><b id="checkKcal">0 <small>/ 3,000 kcal</small></b><em id="checkCount">0 of 5 ticked</em></div>
+    <div class="meals" id="checkList"></div>
+  </section>
+</div>
+<script>
+const MEALS = [
+  { name: 'Chicken & potatoes', cals: 750, items: '200g boneless skinless chicken thighs, 550g potatoes, 10g olive oil in the seasoning' },
+  { name: 'Snack', cals: 460, items: '250g full-fat Greek yogurt, 100g berries, 150g grapes, 20g honey' },
+  { name: 'Pre-gym', cals: 410, items: '2 bananas, 3 Medjool dates. 30–60 mins before the gym' },
+  { name: 'Post-gym potatoes', cals: 250, items: '320g potatoes, air-fried. Straight after the gym' },
+  { name: 'Dinner', cals: 1120, items: '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or ghee' },
+];
+const fmt = n => n.toLocaleString('en-GB');
+const cards = document.getElementById('mealCards');
+cards.innerHTML = MEALS.map(m => `<article class="meal"><span class="kcal">${fmt(m.cals)}</span><b>${m.name}</b><span>${m.items}</span></article>`).join('');
+let dayLogged = false;
+document.getElementById('ateBtn').addEventListener('click', () => {
+  dayLogged = true;
+  document.getElementById('eatenKcal').innerHTML = '2,990 <small>/ 3,000 kcal</small>';
+  document.getElementById('eatenCount').textContent = '5 of 5 meals';
+  cards.hidden = true;
+  document.getElementById('collapsed').hidden = false;
+  const btn = document.getElementById('ateBtn');
+  btn.textContent = 'Day logged';
+  btn.classList.add('is-done');
+});
+const ticks = MEALS.map(() => false);
+let open = -1;
+function renderCheck() {
+  const got = ticks.reduce((a, t, i) => a + (t ? MEALS[i].cals : 0), 0);
+  const n = ticks.filter(Boolean).length;
+  document.getElementById('checkKcal').innerHTML = fmt(got) + ' <small>/ 3,000 kcal</small>';
+  document.getElementById('checkCount').textContent = n + ' of 5 ticked';
+  document.getElementById('checkList').innerHTML = MEALS.map((m, i) => `
+    <button type="button" class="row${ticks[i] ? ' on' : ''}" data-i="${i}"><span class="tick">${ticks[i] ? '✓' : ''}</span><span style="flex:1"><b>${m.name}</b><small>${fmt(m.cals)} kcal</small></span><span class="chev" data-open="${i}" aria-label="Recipe">i</span></button>
+    ${open === i ? `<div class="detail"><b>Recipe</b>${m.items}</div>` : ''}`).join('');
+}
+document.getElementById('checkList').addEventListener('click', e => {
+  const chev = e.target.closest('[data-open]');
+  const row = e.target.closest('.row');
+  if (chev) { const i = +chev.dataset.open; open = open === i ? -1 : i; renderCheck(); return; }
+  if (!row) return;
+  const i = +row.dataset.i;
+  ticks[i] = !ticks[i];
+  renderCheck();
+});
+renderCheck();
+function show(which) {
+  document.getElementById('viewA').hidden = which !== 'a';
+  document.getElementById('viewB').hidden = which !== 'b';
+  document.getElementById('tabA').classList.toggle('on', which === 'a');
+  document.getElementById('tabB').classList.toggle('on', which === 'b');
+}
+document.getElementById('tabA').onclick = () => show('a');
+document.getElementById('tabB').onclick = () => show('b');
+const q = new URLSearchParams(location.search).get('state');
+if (q === 'b' || q === 'b-open') show('b');
+if (q === 'a-done') document.getElementById('ateBtn').click();
+if (q === 'b-open') { open = 4; renderCheck(); }
+</script>
+</body>
+</html>
