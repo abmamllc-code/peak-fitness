@@ -1892,20 +1892,6 @@ function weekSlides(week) {
   });
   return slides;
 }
-function stepSlide(dir) {
-  const slides = weekSlides(weekBy(PHOTO_UI.week));
-  const n = (PHOTO_UI.slide || 0) + dir;
-  if (n < 0 || n >= slides.length) return;
-  PHOTO_UI.slide = n;
-  paintPhotos();
-}
-function stepPose(dir) {
-  const i = Math.max(0, POSES.findIndex(p => p.id === PHOTO_UI.pose));
-  const n = i + dir;
-  if (n < 0 || n >= POSES.length) return;
-  PHOTO_UI.pose = POSES[n].id;
-  paintPhotos();
-}
 async function refreshPhotos() {
   if (!ACTIVE || isTrainer()) return;
   if (photoLoading) { photoAgain = true; return; }
@@ -2123,55 +2109,186 @@ function paintShow() {
   const weekDate = PHOTO_UI.week;
   const slides = weekSlides(weekBy(weekDate));
   if (!slides.length) {
-    return `<button type="button" class="td-back" data-act="photos-back">Close</button>
+    return `<button type="button" class="wipe-close" data-act="photos-back">Close</button>
       <p class="photo-note">No photos saved for this week.</p>`;
   }
   if (!(PHOTO_UI.slide >= 0) || PHOTO_UI.slide >= slides.length) PHOTO_UI.slide = 0;
   const slide = slides[PHOTO_UI.slide];
   const sunday = isSunday(weekDate);
-  const current = weekDate === weekSunday(today());
-  const edit = !sunday ? '' : current
-    ? `<button type="button" class="pill pill-gold photo-go" data-act="photos-edit">Add or replace photos</button>`
-    : `<button type="button" class="pose-lib" data-act="photos-edit">Add or replace photos</button>`;
-  const compare = savedWeeks().length >= 2 ? `<button type="button" class="pose-lib" data-act="photos-compare">Compare weeks</button>` : '';
+  const edit = sunday ? `<button type="button" class="wipe-edit" data-act="photos-edit">Add or replace</button>` : '';
+  const compare = savedWeeks().length >= 2 ? `<button type="button" class="wipe-edit" data-act="photos-compare">Compare</button>` : '';
   const dots = slides.map((s, i) => `<button type="button" class="${i === PHOTO_UI.slide ? 'on' : ''}" data-slide="${i}" aria-label="${esc(s.line)}"></button>`).join('');
-  return `<button type="button" class="td-back" data-act="photos-back">Close</button>
-    <p class="photo-kicker">${esc(shortDate(weekDate))}</p>
-    <h2 class="gym-screen-title">${esc(slide.line)}</h2>
-    <div class="slide-stage"><img src="${slide.url}" alt="${esc(slide.line)}"></div>
-    <div class="slide-dots">${dots}</div>
-    <p class="photo-note">${PHOTO_UI.slide + 1} of ${slides.length}</p>
-    ${edit}
-    ${compare}`;
+  return `<div class="wipe" data-wipe="slide">
+    <img class="wipe-photo wipe-a" src="${esc(slide.url)}" alt="${esc(slide.line)}">
+    <img class="wipe-photo wipe-b" alt="" hidden>
+    <div class="wipe-line" hidden></div>
+    <div class="wipe-hud">
+      <button type="button" class="wipe-close" data-act="photos-back">Close</button>
+      <p class="wipe-date">${esc(shortDate(weekDate))}</p>
+      <h2 class="wipe-pose">${esc(slide.line)}</h2>
+    </div>
+    <div class="wipe-foot">
+      <div class="slide-dots">${dots}</div>
+      <div class="wipe-actions">${edit}${compare}</div>
+    </div>
+  </div>`;
 }
 function paintCompare() {
   const weeks = savedWeeks();
   const ids = weeks.map(w => w.week);
   if (!ids.includes(PHOTO_UI.right)) PHOTO_UI.right = ids[0] || null;
   if (!ids.includes(PHOTO_UI.left)) PHOTO_UI.left = ids.find(id => id !== PHOTO_UI.right) || ids[0] || null;
+  if (PHOTO_UI.left && PHOTO_UI.right && PHOTO_UI.left > PHOTO_UI.right) {
+    const swap = PHOTO_UI.left;
+    PHOTO_UI.left = PHOTO_UI.right;
+    PHOTO_UI.right = swap;
+  }
   if (!POSES.some(p => p.id === PHOTO_UI.pose)) PHOTO_UI.pose = 'front';
   const pose = POSES.find(p => p.id === PHOTO_UI.pose) || POSES[0];
-  const col = date => {
+  const split = PHOTO_UI.split == null ? 0.5 : PHOTO_UI.split;
+  const pct = Math.round(split * 1000) / 10;
+  const pane = (date, cls, clip) => {
     const shot = shotFor(weekBy(date), pose.id);
-    const pic = shot ? `<img src="${shot.url}" alt="${esc(pose.line)}">` : '<div class="ph">No photo</div>';
-    return `<figure>${pic}<figcaption>${date ? esc(shortDate(date)) : '—'}</figcaption></figure>`;
+    const style = clip ? ` style="clip-path:inset(0 0 0 ${pct}%)"` : '';
+    if (!shot) return `<div class="wipe-pane wipe-empty ${cls}"${style}></div>`;
+    return `<img class="wipe-pane ${cls}" src="${esc(shot.url)}" alt="${esc(pose.line)}"${style}>`;
+  };
+  const side = (date, edge) => {
+    const shot = shotFor(weekBy(date), pose.id);
+    return `<p class="wipe-side ${edge}">${date ? esc(shortDate(date)) : '—'}${shot ? '' : ' · No photo'}</p>`;
   };
   const weekOpts = selected => weeks.map(w => `<option value="${w.week}"${w.week === selected ? ' selected' : ''}>${w.week === weekSunday(today()) ? 'Today · ' : ''}${esc(shortDate(w.week))}</option>`).join('');
-  const picks = weeks.length ? `<label class="cmp-pick">Left week<select data-photo-side="left">${weekOpts(PHOTO_UI.left)}</select></label>
-    <label class="cmp-pick">Right week<select data-photo-side="right">${weekOpts(PHOTO_UI.right)}</select></label>` : '<p class="photo-note">Save two weeks to compare them.</p>';
-  return `<button type="button" class="td-back" data-act="photos-back">Close</button>
-    <p class="photo-kicker">Compare</p>
-    <h2 class="gym-screen-title">${esc(pose.line)}</h2>
-    <div class="cmp-poses">${POSES.map(p => `<button type="button" class="chip${p.id === PHOTO_UI.pose ? ' on' : ''}" data-photo-pose="${p.id}">${esc(p.line)}</button>`).join('')}</div>
-    <div class="cmp-pair">${col(PHOTO_UI.left)}${col(PHOTO_UI.right)}</div>
-    ${picks}`;
+  const picks = weeks.length ? `<label class="cmp-pick">Older<select data-photo-side="left">${weekOpts(PHOTO_UI.left)}</select></label>
+    <label class="cmp-pick">Newer<select data-photo-side="right">${weekOpts(PHOTO_UI.right)}</select></label>` : '<p class="photo-note">Save two weeks to compare them.</p>';
+  return `<div class="wipe" data-wipe="compare">
+    ${pane(PHOTO_UI.left, 'wipe-old', false)}
+    ${pane(PHOTO_UI.right, 'wipe-new', true)}
+    <div class="wipe-line" style="left:${pct}%"></div>
+    ${side(PHOTO_UI.left, 'left')}
+    ${side(PHOTO_UI.right, 'right')}
+    <div class="wipe-hud">
+      <button type="button" class="wipe-close" data-act="photos-back">Close</button>
+      <p class="wipe-date">Compare</p>
+      <h2 class="wipe-pose">${esc(pose.line)}</h2>
+    </div>
+    <div class="wipe-foot">
+      <div class="cmp-poses">${POSES.map(p => `<button type="button" class="chip${p.id === PHOTO_UI.pose ? ' on' : ''}" data-photo-pose="${p.id}">${esc(p.line)}</button>`).join('')}</div>
+      <div class="wipe-picks">${picks}</div>
+    </div>
+  </div>`;
 }
 function paintPhotos() {
   const root = $('#photosBody'); if (!root) return;
-  $('#photos').hidden = false;
+  const el = $('#photos');
+  el.hidden = false;
   const mode = PHOTO_UI.mode;
+  el.classList.toggle('is-wipe', mode === 'show' || mode === 'compare');
   root.innerHTML = mode === 'compare' ? paintCompare() : mode === 'show' ? paintShow() : mode === 'guide' ? paintGuide() : paintList();
-  const scroller = $('#photos'); if (scroller && PHOTO_UI.snapTop) { scroller.scrollTop = 0; PHOTO_UI.snapTop = false; }
+  if (PHOTO_UI.snapTop) { el.scrollTop = 0; PHOTO_UI.snapTop = false; }
+  bindWipe();
+}
+function bindWipe() {
+  const root = $('.wipe', $('#photos'));
+  if (!root) return;
+  if (root.dataset.wipe === 'compare') bindCompareLine(root);
+  else bindSlideWipe(root);
+}
+function bindSlideWipe(root) {
+  const slides = weekSlides(weekBy(PHOTO_UI.week));
+  const over = $('.wipe-b', root);
+  const line = $('.wipe-line', root);
+  let drag = null;
+  const box = () => root.getBoundingClientRect();
+  root.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, a, input, select, label')) return;
+    drag = { x: e.clientX, y: e.clientY, dir: 0, pid: e.pointerId, xPos: e.clientX - box().left };
+    try { root.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  root.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.pid) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (!drag.dir) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { drag.dir = 'skip'; return; }
+      const next = dx < 0 ? 1 : -1;
+      const i = PHOTO_UI.slide || 0;
+      if (i + next < 0 || i + next >= slides.length) { drag.dir = 'skip'; return; }
+      drag.dir = next;
+      over.src = slides[i + next].url;
+      over.alt = slides[i + next].line;
+      over.hidden = false;
+      line.hidden = false;
+    }
+    if (drag.dir !== 1 && drag.dir !== -1) return;
+    const r = box();
+    const x = Math.max(0, Math.min(r.width, e.clientX - r.left));
+    drag.xPos = x;
+    line.style.left = x + 'px';
+    over.style.clipPath = drag.dir > 0 ? `inset(0 0 0 ${x}px)` : `inset(0 ${r.width - x}px 0 0)`;
+  });
+  const finish = e => {
+    if (!drag || (e && e.pointerId !== drag.pid)) return;
+    const dir = drag.dir;
+    const x = drag.xPos;
+    drag = null;
+    const clear = () => {
+      over.hidden = true;
+      over.removeAttribute('style');
+      over.src = '';
+      line.hidden = true;
+      line.style.left = '';
+      line.style.transition = '';
+    };
+    if (dir !== 1 && dir !== -1) { clear(); return; }
+    const w = box().width || 1;
+    const past = dir > 0 ? x < w / 2 : x > w / 2;
+    const target = past ? (dir > 0 ? 0 : w) : (dir > 0 ? w : 0);
+    line.style.transition = 'left 180ms ease';
+    over.style.transition = 'clip-path 180ms ease';
+    line.style.left = target + 'px';
+    over.style.clipPath = dir > 0 ? `inset(0 0 0 ${target}px)` : `inset(0 ${Math.max(0, w - target)}px 0 0)`;
+    let ended = false;
+    const done = () => {
+      if (ended) return;
+      ended = true;
+      if (past && PHOTO_UI.mode === 'show') {
+        PHOTO_UI.slide = (PHOTO_UI.slide || 0) + dir;
+        paintPhotos();
+      } else clear();
+    };
+    over.addEventListener('transitionend', ev => { if (ev.propertyName === 'clip-path') done(); });
+    setTimeout(done, 220);
+  };
+  root.addEventListener('pointerup', finish);
+  root.addEventListener('pointercancel', finish);
+}
+function bindCompareLine(root) {
+  const over = $('.wipe-new', root);
+  const line = $('.wipe-line', root);
+  if (!over || !line) return;
+  let pid = null;
+  const place = clientX => {
+    const r = root.getBoundingClientRect();
+    if (!r.width) return;
+    const x = Math.max(0, Math.min(r.width, clientX - r.left));
+    PHOTO_UI.split = x / r.width;
+    line.style.left = x + 'px';
+    over.style.clipPath = `inset(0 0 0 ${x}px)`;
+  };
+  root.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, a, input, select, label')) return;
+    pid = e.pointerId;
+    try { root.setPointerCapture(e.pointerId); } catch (_) {}
+    place(e.clientX);
+  });
+  root.addEventListener('pointermove', e => {
+    if (pid !== e.pointerId) return;
+    place(e.clientX);
+  });
+  const end = e => { if (!e || pid === e.pointerId) pid = null; };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
 }
 function openPhotos() {
   PHOTO_UI.open = true;
@@ -2187,7 +2304,8 @@ function closePhotos() {
   PHOTO_UI.open = false;
   PHOTO_UI.pickMissed = false;
   photoPending = null;
-  const el = $('#photos'); if (el) el.hidden = true;
+  const el = $('#photos');
+  if (el) { el.hidden = true; el.classList.remove('is-wipe'); }
 }
 async function savePhoto(week, slot, file) {
   if (!ACTIVE || !file) return;
@@ -3797,6 +3915,7 @@ $('#photos').addEventListener('click', e => {
       else if (cur && cur.id === 'flex') PHOTO_UI.pose = 'bicep';
       else if (cur && cur.id === 'side') PHOTO_UI.pose = 'left';
     } else PHOTO_UI.pose = 'front';
+    PHOTO_UI.split = 0.5;
     PHOTO_UI.mode = 'compare';
     PHOTO_UI.snapTop = true;
     paintPhotos();
@@ -3855,22 +3974,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-let photoSwipe = null;
-$('#photos').addEventListener('pointerdown', e => {
-  if (PHOTO_UI.mode !== 'show' && PHOTO_UI.mode !== 'compare') return;
-  if (e.target.closest('button, a, input, select, label')) return;
-  photoSwipe = { x: e.clientX, y: e.clientY };
-});
-$('#photos').addEventListener('pointerup', e => {
-  if (!photoSwipe) return;
-  const dx = e.clientX - photoSwipe.x, dy = e.clientY - photoSwipe.y;
-  photoSwipe = null;
-  if (Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy)) return;
-  if (PHOTO_UI.mode === 'show') stepSlide(dx < 0 ? 1 : -1);
-  else stepPose(dx < 0 ? 1 : -1);
-});
-$('#photos').addEventListener('pointercancel', () => { photoSwipe = null; });
-const APP_BUILD = 'peakfit-v49';
+const APP_BUILD = 'peakfit-v50';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
