@@ -252,6 +252,7 @@ function mainOf(name) {
   if (/leg curl/i.test(n)) return 'legcurl';
   if (/adduct/i.test(n)) return 'adduct';
   if (/calf raise/i.test(n)) return 'calf';
+  if (/ab crunch|crunch machine/i.test(n)) return 'abcrunch';
   if (/seated row|cable row/i.test(n)) return 'cablerow';
   return null;
 }
@@ -274,8 +275,8 @@ function scoreChange(points, asOf) {
 }
 function strengthBook(data, asOf) {
   const scoreKeys = new Set(['smith', 'pulldown', 'tbar', 'legpress', 'sldl']);
-  const mains = ['smith', 'pulldown', 'tbar', 'dsrow', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf'];
-  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', dsrow: 'Diverging seated row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', curl: 'Standing curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise' };
+  const mains = ['smith', 'pulldown', 'tbar', 'dsrow', 'legpress', 'sldl', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'cablerow', 'rope', 'ohrope', 'revfly', 'legext', 'legcurl', 'adduct', 'calf', 'abcrunch'];
+  const names = { smith: 'Incline press', pulldown: 'Lat pulldown', tbar: 'T-bar row', dsrow: 'Diverging seated row', legpress: 'Leg press', sldl: 'Straight-leg deadlift', fly: 'Chest fly', mdip: 'Seated dip', latraise: 'Lateral raise', preacher: 'Preacher curl', curl: 'Standing curl', cablerow: 'Cable row', rope: 'Rope extension', ohrope: 'Overhead rope extension', revfly: 'Reverse fly', legext: 'Leg extension', legcurl: 'Leg curl', adduct: 'Hip adduction', calf: 'Calf raise', abcrunch: 'Ab crunch' };
   const workouts = data && data.workouts && typeof data.workouts === 'object' ? data.workouts : {};
   const latest = {}, liftPoints = {};
   mains.forEach(k => { liftPoints[k] = []; });
