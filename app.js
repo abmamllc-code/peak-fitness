@@ -18,6 +18,14 @@ let CLOCK = 0; // test-only clock offset in ms (window.PEAK.setClock)
 const now = () => new Date(Date.now() + CLOCK);
 const today = () => iso(now());
 const parseISO = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+function isoWeek(dateStr) {
+  const d = parseISO(dateStr || today());
+  const utc = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  return Math.ceil((((utc - yearStart) / 86400000) + 1) / 7);
+}
 const addDays = (s, n) => { const d = parseISO(s); d.setDate(d.getDate() + n); return iso(d); };
 const daysBetween = (a, b) => Math.round((parseISO(b) - parseISO(a)) / 864e5);
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -94,6 +102,11 @@ const LIB = {
     ['The arms stay on the pad.', 'Don’t swing the body to start the rep.', 'A full stretch at the bottom, without snapping the elbows.'],
     ['Lifting the arms off the pad.', 'Dropping the weight at the bottom.', 'Cutting the range short.'],
     'A lighter pin.', 'A slower lower, or a pause at the bottom.', ['Preacher Curl', 'Machine Preacher Curls']),
+  curl: EX('Standing Bicep Curl', 2, 8, '8', 90, 'Biceps', 'curl',
+    ['Stand tall with a bar or dumbbells, arms straight and palms facing forward.', 'Curl until the biceps are short, keeping the elbows at your sides, then lower under control.', 'Breathe out as you curl and in as you lower.'],
+    ['Elbows stay at your sides.', 'Stand tall. Don’t swing the body.', 'Lower until the arms are straight.'],
+    ['Swinging the weight up.', 'Letting the elbows drift forward.', 'Cutting the lower short.'],
+    'A lighter load.', 'A slower lower.', ['Standing Curl', 'Bicep Curl', 'Barbell Curl']),
   pulldown: EX('Wide Grip Lat Pulldown', 2, 8, '8', 180, 'Lats, biceps', 'pulldown',
     ['Sit with the thighs anchored. Take a wide grip and start with the arms straight.', 'Pull the bar to the upper chest, driving the elbows down and in, then let it rise until the arms are straight.', 'Breathe out as you pull and in as the bar goes up.'],
     ['Chest stays tall. Don’t lean back to swing.', 'Think elbows to the hips, not hands to the chest.', 'A slight pause when the bar meets the chest.'],
@@ -161,10 +174,35 @@ const LIB = {
     'Two feet if one is too hard, or a lighter load.', 'One leg at a time, or a slower lower.', ['Standing Calf Raise', 'Standing Calf Raises']),
 };
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
+const LEG_BASE = ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'];
+const LEG_ARM_KEYS = new Set(['preacher', 'rope', 'curl', 'ohrope']);
+function legArmKeys(date) {
+  return isoWeek(date || today()) % 2 === 0 ? ['preacher', 'rope'] : ['curl', 'ohrope'];
+}
+function armSlot(key) {
+  const x = LIB[key];
+  return { id: uid(), key, name: x.name, sets: 2, reps: 8, rest: 90, note: '' };
+}
+function legArmLabel(date) {
+  return isoWeek(date || today()) % 2 === 0
+    ? 'This week · preacher curls and pushdowns'
+    : 'This week · standing curls and overhead extensions';
+}
+function applyLegArms(templates, date) {
+  if (!templates || !Array.isArray(templates.legs)) return false;
+  const legs = templates.legs;
+  if (!LEG_BASE.every((k, i) => legs[i] && legs[i].key === k)) return false;
+  const want = legArmKeys(date);
+  const tail = legs.slice(LEG_BASE.length);
+  const same = tail.length === want.length && want.every((k, i) => tail[i] && tail[i].key === k && num(tail[i].sets) === 2 && num(tail[i].reps) === 8 && num(tail[i].rest) === 90);
+  if (same) return false;
+  templates.legs = legs.slice(0, LEG_BASE.length).concat(want.map(armSlot));
+  return true;
+}
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
   pull: ['pulldown', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
-  legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'preacher', 'rope'].map(TX),
+  legs: LEG_BASE.map(TX).concat(legArmKeys(today()).map(armSlot)),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
 const PREVIOUS_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'barbell skullcrusher', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
@@ -279,6 +317,7 @@ function normalizeAthlete(d) {
     if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
+    applyLegArms(out.gym.templates, today());
     alignLiveSessions(out.workouts, out.gym.templates);
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
     const tw = out.workouts[today()];
@@ -442,6 +481,7 @@ function alignLiveWorkout(w, templates) {
     if (!name) return;
     if (normExName(ex.name) === normExName(name) && (!slot.key || ex.key === slot.key)) return;
     const oldRow = normExName(ex.name) === 't bar row' || normExName(ex.name) === 'chest supported machine row' || ex.key === 'csrow';
+    if (ex.key && slot.key && ex.key !== slot.key && LIB[ex.key] && !oldRow) return;
     if (!(ex.key && LIB[ex.key]) && !libFor(ex.name) && !oldRow) return;
     ex.name = name;
     if (slot.key) ex.key = slot.key;
@@ -461,6 +501,63 @@ function alignLiveWorkout(w, templates) {
     have.add(slot.key);
     changed = true;
   });
+  if (syncLegArms(w, tpl)) changed = true;
+  return changed;
+}
+function fitArmScheme(ex, sets, reps, rest) {
+  let changed = false;
+  if (num(ex.rest) !== rest) { ex.rest = rest; changed = true; }
+  const old = Array.isArray(ex.sets) ? ex.sets : [];
+  const logged = [], empty = [];
+  old.forEach(s => ((s && (s.done || num(s.weight) > 0)) ? logged : empty).push(s));
+  let next;
+  if (logged.length >= sets) next = logged.slice();
+  else {
+    next = logged.concat(empty.slice(0, sets - logged.length));
+    while (next.length < sets) next.push({ id: uid(), reps: '', weight: '', done: false, target: reps });
+  }
+  next.forEach(s => { if (num(s.target) !== reps) { s.target = reps; changed = true; } });
+  if (next.length !== old.length || next.some((s, i) => s !== old[i])) { ex.sets = next; changed = true; }
+  return changed;
+}
+function syncLegArms(w, tpl) {
+  if (!w || w.end || !w.start || w.day !== 'legs' || !Array.isArray(tpl) || !tpl.length) return false;
+  if (!Array.isArray(w.exercises)) w.exercises = [];
+  const byKey = new Map();
+  w.exercises.forEach(ex => { if (ex && ex.key && LIB[ex.key] && !byKey.has(ex.key)) byKey.set(ex.key, ex); });
+  const next = [];
+  let changed = false;
+  tpl.forEach(slot => {
+    const ex = slot.key && byKey.get(slot.key);
+    if (ex) {
+      byKey.delete(slot.key);
+      const name = (LIB[slot.key] && LIB[slot.key].name) || slot.name;
+      if (ex.name !== name) { ex.name = name; changed = true; }
+      if (LEG_ARM_KEYS.has(slot.key) && fitArmScheme(ex, num(slot.sets) || 2, num(slot.reps) || 8, num(slot.rest) || 90)) changed = true;
+      next.push(ex);
+    } else {
+      next.push({
+        id: uid(), key: slot.key || '', name: (LIB[slot.key] && LIB[slot.key].name) || slot.name,
+        rest: num(slot.rest) || 180, note: slot.note || '',
+        sets: Array.from({ length: Math.max(1, num(slot.sets) || 1) }, () => ({ id: uid(), reps: '', weight: '', done: false, target: num(slot.reps) || '' })),
+      });
+      changed = true;
+    }
+  });
+  byKey.forEach(ex => {
+    const logged = (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0));
+    if (!logged && LEG_ARM_KEYS.has(ex.key)) { changed = true; return; }
+    next.push(ex);
+    changed = true;
+  });
+  if (w.exercises.length !== next.length || w.exercises.some((ex, i) => ex !== next[i])) {
+    w.exercises = next;
+    changed = true;
+  }
+  if (w.guide && w.guide.phase === 'work' && w.guide.i >= w.exercises.length) {
+    w.guide.i = Math.max(0, w.exercises.length - 1);
+    changed = true;
+  }
   return changed;
 }
 function alignLiveSessions(workouts, templates) {
@@ -611,6 +708,7 @@ const LIFT_ROWS = [
   { key: 'mdip', name: 'Seated dip' },
   { key: 'latraise', name: 'Lateral raise' },
   { key: 'preacher', name: 'Preacher curl' },
+  { key: 'curl', name: 'Standing curl' },
   { key: 'cablerow', name: 'Cable row' },
   { key: 'rope', name: 'Rope extension' },
   { key: 'ohrope', name: 'Overhead rope extension' },
@@ -638,6 +736,8 @@ function mainOf(name) {
   if (/dip machine|machine dip/i.test(n)) return 'mdip';
   if (/lateral raise/i.test(n)) return 'latraise';
   if (/preacher/i.test(n)) return 'preacher';
+  if (/standing/i.test(n) && /curl/i.test(n)) return 'curl';
+  if (/bicep/i.test(n) && /curl/i.test(n)) return 'curl';
   if (/overhead/i.test(n) && /tricep/i.test(n) && /rope|cable/i.test(n)) return 'ohrope';
   if (/rope/i.test(n) && /tricep/i.test(n)) return 'rope';
   if (/reverse fly|rear delt/i.test(n)) return 'revfly';
@@ -1229,7 +1329,7 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
@@ -1307,6 +1407,7 @@ function finishSession() {
 }
 function renderGym() {
   const date = U.gymDate;
+  if (S.gym && applyLegArms(S.gym.templates, today())) save();
   if (date === today()) wakeGym();
   if (gymSaved) {
     const saved = (S.saved || []).find(x => x && x.id === gymSaved);
@@ -1352,7 +1453,8 @@ function planList(day) {
     const sets = num(t.sets) || (lib && lib.sets) || 0;
     const reps = (lib && lib.repText) || t.reps || '';
     const rest = restLabel(num(t.rest) || (lib && lib.rest) || 90);
-    return `<li><span class="gym-n">${i + 1}</span><span class="gym-ex">${esc(t.name)}</span><span class="gym-rx">${esc(sets + ' × ' + reps + ' · ' + rest)}</span></li>`;
+    const tag = day === 'legs' && i === LEG_BASE.length ? `<li class="arm-week-row"><span class="arm-week">${esc(legArmLabel(today()))}</span></li>` : '';
+    return `${tag}<li><span class="gym-n">${i + 1}</span><span class="gym-ex">${esc(t.name)}</span><span class="gym-rx">${esc(sets + ' × ' + reps + ' · ' + rest)}</span></li>`;
   }).join('')}</ol>`;
 }
 function nextSession(from) {
@@ -1427,7 +1529,8 @@ function renderGymGuide(w) {
     <div class="g-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
   const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${idx === order.length - 1 ? 'Finish' : 'Next'}</button></div>`;
   const e = w.exercises[step.i], c = coachOf(e) || { name: e.name, muscles: 'Your lift', repText: (e.sets[0] && e.sets[0].target) || '', rest: e.rest, pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
-  const pres = c.repText ? `${c.sets || e.sets.length} × ${c.repText}` : `${e.sets.length} sets`;
+  const repsTxt = (e.sets[0] && e.sets[0].target) || c.repText || '';
+  const pres = repsTxt ? `${e.sets.length} × ${repsTxt}` : `${e.sets.length} sets`;
   const sets = `<div class="sets guide-sets" data-ex="${e.id}">${e.sets.map((s, i) => `<div class="set${s.done ? ' is-done' : ''}" data-set="${s.id}"><button class="set-check${s.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${i + 1} done"><span>${i + 1}</span>${I.check}</button>
     <input class="field" data-sf="reps" inputmode="numeric" value="${num(s.reps) || ''}" placeholder="${s.target || 'reps'}" aria-label="Reps">
     <span class="x">×</span>
@@ -1450,7 +1553,7 @@ function renderGymPreview(day) {
   const meta = SPLIT[day];
   const xs = S.gym.templates[day] || [];
   const total = xs.reduce((a, t) => a + (num(t.sets) || 0), 0);
-  const rows = xs.map(t => {
+  const rows = xs.map((t, i) => {
     const lib = (t.key && LIB[t.key]) || libFor(t.name);
     const sets = num(t.sets) || (lib && lib.sets) || 0;
     const reps = (lib && lib.repText) || t.reps || '';
@@ -1458,13 +1561,15 @@ function renderGymPreview(day) {
     const lt = lastTime(t.name, today());
     const top = lt && topSet((lt.sets || []).filter(s => num(s.weight) > 0));
     const prev = top && num(top.weight) ? `<span class="sum-prev">Previous top set ${esc(fmt(num(top.weight), num(top.weight) % 1 ? 1 : 0))} kg × ${esc(String(num(top.reps)))}</span>` : '';
-    return `<li><b>${esc(t.name)}</b><span>${esc(sets + ' × ' + reps + ' · ' + rest)}</span>${prev}</li>`;
+    const tag = day === 'legs' && i === LEG_BASE.length ? `<li class="arm-week-row"><span class="arm-week">${esc(legArmLabel(today()))}</span></li>` : '';
+    return `${tag}<li><b>${esc(t.name)}</b><span>${esc(sets + ' × ' + reps + ' · ' + rest)}</span>${prev}</li>`;
   }).join('');
   return `<div class="gym-sum">
     <button type="button" class="gym-x" data-act="gym-preview-close" aria-label="Close">${I.x}</button>
     <p class="g-kicker">Today</p>
     <h2 class="gym-screen-title">${esc(meta.title)}</h2>
     <p class="g-muscles">${esc(meta.muscles)}</p>
+    ${day === 'legs' ? `<p class="arm-week">${esc(legArmLabel(today()))}</p>` : ''}
     <p class="gym-meta"><span>${total} sets</span><span>About ${dayMinutes(day)} min</span></p>
     <ol class="gym-sum-list">${rows}</ol>
     <button type="button" class="pill pill-gold gym-go" data-act="gym-begin" data-day="${day}">Start workout</button>
@@ -3514,7 +3619,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v39';
+const APP_BUILD = 'peakfit-v40';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
