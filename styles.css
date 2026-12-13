@@ -711,7 +711,7 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .ex-shot{position:absolute;inset:0}
 .ex-shot:first-child{position:relative;height:100%}
 .ex-shot:last-child{animation:exflip 2.8s ease-in-out infinite}
-.ex-shot img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+.ex-shot img{display:block;width:100%;height:100%;object-fit:contain;object-position:center;background:#05070e}
 .ex-shot span{position:absolute;left:12px;bottom:12px;padding:5px 10px;border-radius:999px;background:rgba(0,0,0,.62);color:#fff;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
 @keyframes exflip{0%,42%{opacity:0}50%,92%{opacity:1}100%{opacity:0}}
 .g-block{margin:16px 0}
@@ -770,7 +770,7 @@ body.guiding .rest-t{font-size:26px;font-weight:800}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}
-  .ex-photo{display:grid;grid-template-columns:1fr 1fr;aspect-ratio:auto;gap:2px}
-  .ex-photo .ex-shot,.ex-photo .ex-shot:first-child,.ex-photo .ex-shot:last-child{position:relative;height:auto;opacity:1}
-  .ex-photo .ex-shot img{height:210px}
+  .ex-photo{display:block;aspect-ratio:3/2}
+  .ex-photo .ex-shot:last-child{display:none}
+  .ex-photo .ex-shot:first-child{position:relative;height:100%;opacity:1}
 }

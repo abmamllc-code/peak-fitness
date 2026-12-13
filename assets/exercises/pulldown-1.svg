@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 200" width="300" height="200">
+  <rect width="300" height="200" fill="#05070e"/>
+  <line x1="150" y1="24" x2="150" y2="96" stroke="#8e97ab" stroke-width="3" stroke-linecap="round"/><line x1="108" y1="92" x2="192" y2="92" stroke="#d5dae6" stroke-width="6" stroke-linecap="round"/><rect x="128" y="150" width="44" height="12" rx="4" fill="#16356b"/><polygon points="144.6 149 148.1 168.7 158.9 166.7 155.4 147" fill="#c99878"/><polygon points="148.5 167.7 148.5 185.7 158.5 185.7 158.5 167.7" fill="#c99878"/><circle cx="153.5" cy="185.7" r="5" fill="#10131a"/><polygon points="148.6 108.2 131.7 114.4 134.5 122 151.4 115.8" fill="#0047b3"/><polygon points="130.9 115.5 118.6 125.8 123 131.2 135.3 120.9" fill="#0047b3"/><circle cx="120.8" cy="128.5" r="4.2" fill="#efc3a0"/>
+    <polygon points="158 148 158 112 142 112 142 148" fill="#0066FF"/>
+    <circle cx="150" cy="146" r="9" fill="#071833"/>
+    <polygon points="144.1 149 147.6 168.7 159.4 166.7 155.9 147" fill="#efc3a0"/><polygon points="148 167.7 148 185.7 159 185.7 159 167.7" fill="#efc3a0"/><circle cx="153.5" cy="185.7" r="5" fill="#10131a"/><polygon points="148.5 116.2 165.4 122.4 168.4 114 151.5 107.8" fill="#0066FF"/><polygon points="164.3 121.3 176.6 131.6 181.8 125.4 169.5 115.1" fill="#0066FF"/><circle cx="179.2" cy="128.5" r="4.2" fill="#efc3a0"/>
+    <circle cx="150" cy="94" r="10" fill="#efc3a0"/>
+    <path d="M140 93 Q150 78 160 93 L158 90 Q150 83 142 90 Z" fill="#24180f"/>
+    <circle cx="154" cy="95" r="1.2" fill="#05070e"/>
+</svg>
