@@ -684,6 +684,15 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .earlier-row{min-height:48px;padding:8px 12px;margin:0 0 8px}
 .earlier-row b{font-size:15px;font-weight:700}
 .photo-missed{margin:4px 0 16px}
+.slide-stage{display:flex;align-items:center;justify-content:center;margin:8px -16px 4px;background:#000;min-height:50vh}
+.slide-stage img{width:100%;height:50vh;object-fit:contain;display:block}
+.slide-dots{display:flex;justify-content:center;gap:2px;margin:0 0 4px}
+.slide-dots button{width:44px;height:44px;padding:0;background:transparent;position:relative}
+.slide-dots button::before{content:"";position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:99px;background:#2c4068}
+.slide-dots button.on::before{background:#0066FF;width:18px;margin-left:-9px}
+.cmp-poses .chip{min-height:44px;height:auto;padding:8px 14px;font-size:14px;font-weight:800}
+.cmp-poses .chip.on{color:#fff;background:#0066FF;border-color:#0066FF}
+.cmp-pair .ph{display:grid;place-items:center;color:var(--text-faint);font-size:14px;font-weight:800}
 .photo-week{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;border-radius:16px;background:var(--bg-elev);border:1px solid var(--line);text-align:left;color:inherit}
 .photo-week img,.photo-week .ph{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:#0a0c12}
 .photo-week b{font-size:14px}
