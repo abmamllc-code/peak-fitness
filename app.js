@@ -64,7 +64,7 @@ const DAYNAME = { push: 'Push', pull: 'Pull', legs: 'Legs', rest: 'Rest' };
 const SPLIT = {
   push: { title: 'PUSH', muscles: 'Chest, shoulders, biceps', line: 'Incline press and chest, then shoulders and biceps.' },
   pull: { title: 'PULL', muscles: 'Back, triceps, rear delts', line: 'Pulls first. Then triceps and rear delts.' },
-  legs: { title: 'LEGS', muscles: 'Quads, hamstrings, adductors, calves', line: 'Press and hinge, then the legs and calves.' },
+  legs: { title: 'LEGS', muscles: 'Quads, hamstrings, adductors, calves, biceps, triceps', line: 'Press and hinge, then the legs, calves, and one arm exercise each.' },
 };
 const EX = (name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes, easier, harder, alias) =>
   ({ name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes, easier, harder, alias: alias || [] });
@@ -164,7 +164,7 @@ const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, s
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
   pull: ['pulldown', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
-  legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'].map(TX),
+  legs: ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'preacher', 'rope'].map(TX),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
 const PREVIOUS_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'barbell skullcrusher', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
@@ -188,6 +188,10 @@ function isTbarPpl(templates) {
 const CSROW_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'machine seated dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 'chest supported machine row', 'cable seated row', 'cable rope tricep extension', 'cable rope overhead triceps extension', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
 function isCsrowPpl(templates) {
   return isNamedProgramme(templates, CSROW_PPL, { push: 5, pull: 6, legs: 6 });
+}
+const DSROW_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'machine seated dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 'diverging seated row', 'cable seated row', 'cable rope tricep extension', 'cable rope overhead triceps extension', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
+function isDsrowPpl(templates) {
+  return isNamedProgramme(templates, DSROW_PPL, { push: 5, pull: 6, legs: 6 });
 }
 function isPreviousPpl(templates) {
   return isNamedProgramme(templates, PREVIOUS_PPL, { push: 5, pull: 6, legs: 6 });
@@ -267,12 +271,12 @@ function normalizeAthlete(d) {
     Object.keys(out.days).forEach(k => patchMeals(out.days[k] && out.days[k].meals));
     const seedTemplates = SEED_TEMPLATES();
     const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
-    const newShape = { push: 5, pull: 6, legs: 6 };
+    const newShape = { push: 5, pull: 6, legs: 8 };
     const namesMatchNew = ['push', 'pull', 'legs'].every(d => {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
     alignLiveSessions(out.workouts, out.gym.templates);
@@ -427,6 +431,7 @@ function tplFor(name) { const k = exKey(name); for (const d of ['push', 'pull', 
 function alignLiveWorkout(w, templates) {
   if (!w || w.end || !w.start || !w.day) return false;
   const tpl = (templates && templates[w.day]) || [];
+  if (!Array.isArray(w.exercises)) w.exercises = [];
   let changed = false;
   if (w.guide && w.guide.phase === 'warmup') { w.guide.phase = 'work'; w.guide.i = 0; changed = true; }
   (w.exercises || []).forEach((ex, i) => {
@@ -441,6 +446,19 @@ function alignLiveWorkout(w, templates) {
     ex.name = name;
     if (slot.key) ex.key = slot.key;
     if (num(slot.rest)) ex.rest = num(slot.rest);
+    changed = true;
+  });
+  const have = new Set((w.exercises || []).map(ex => ex.key).filter(Boolean));
+  tpl.forEach(slot => {
+    if (!slot || !slot.key || have.has(slot.key)) return;
+    const lib = LIB[slot.key];
+    const name = (lib && lib.name) || slot.name;
+    if (!name) return;
+    w.exercises.push({
+      id: uid(), key: slot.key, name, rest: num(slot.rest) || 180, note: slot.note || '',
+      sets: Array.from({ length: Math.max(1, Math.min(10, num(slot.sets) || 1)) }, () => ({ id: uid(), reps: '', weight: '', done: false, target: num(slot.reps) || '' })),
+    });
+    have.add(slot.key);
     changed = true;
   });
   return changed;
@@ -3496,7 +3514,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v38';
+const APP_BUILD = 'peakfit-v39';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
