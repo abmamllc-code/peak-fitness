@@ -1773,7 +1773,7 @@ const OLD_POSES = [
 ];
 const PHOTO_TIPS = 'Sunday, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
 let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
-let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null };
+let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null, pickMissed: false };
 let photoPending = null;
 let photoLoading = false, photoAgain = false;
 function weekMonday(isoDate) {
@@ -1853,7 +1853,11 @@ function sundayList() {
   return Array.from(set).filter(w => /^\d{4}-\d{2}-\d{2}$/.test(w)).sort((a, b) => a < b ? 1 : -1);
 }
 function legacyWeeks() {
-  return (PHOTO_CACHE.weeks || []).filter(w => w && w.week && !isSunday(w.week));
+  return (PHOTO_CACHE.weeks || []).filter(w => w && w.week && !isSunday(w.week) && weekCount(w) > 0);
+}
+function missedSundays() {
+  const current = weekSunday(today());
+  return sundayList().filter(w => w !== current && weekCount(weekBy(w)) === 0);
 }
 function weekBy(date) { return (PHOTO_CACHE.weeks || []).find(w => w.week === date) || null; }
 async function refreshPhotos() {
@@ -2026,20 +2030,32 @@ function historyGrid() {
     return `<button type="button" class="photo-week" data-photo-week="${w.week}" data-photo-kind="${isSunday(w.week) ? 'sunday' : 'earlier'}">${img}<b>${esc(shortDate(w.week))}</b><span>${isSunday(w.week) ? weekCount(w) + ' of 5' : weekCount(w) + ' saved'}</span></button>`;
   }).join('')}</div>`;
 }
+function missedPicker(weeks) {
+  const opts = weeks.map(w => `<option value="${w}">${esc(shortDate(w))}</option>`).join('');
+  return `<section class="photo-pick">
+    <p class="photo-kicker">Missed Sunday</p>
+    <label class="cmp-pick">Sunday<select data-photo-missed-week>${opts}</select></label>
+    <button type="button" class="pill pill-gold photo-go" data-act="photos-missed-open">Open Sunday</button>
+    <button type="button" class="pose-cancel" data-act="photos-missed-cancel">Cancel</button>
+  </section>`;
+}
 function paintList() {
   const current = weekSunday(today());
   const sundays = sundayList();
   const todayRow = sundays.filter(w => w === current).map(w => `<button type="button" class="sunday-row is-today" data-photo-week="${w}" data-photo-kind="sunday"><b>Today</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
-  const rest = sundays.filter(w => w !== current).map(w => `<button type="button" class="sunday-row" data-photo-week="${w}" data-photo-kind="sunday"><b>${esc(shortDate(w))}</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
+  const rest = sundays.filter(w => w !== current && weekCount(weekBy(w)) > 0).map(w => `<button type="button" class="sunday-row" data-photo-week="${w}" data-photo-kind="sunday"><b>${esc(shortDate(w))}</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
   const earlier = legacyWeeks();
   const oldRows = earlier.map(w => `<button type="button" class="earlier-row" data-photo-week="${w.week}" data-photo-kind="earlier"><b>${esc(shortDate(w.week))}</b><span>${weekCount(w)} saved</span></button>`).join('');
+  const missed = missedSundays();
+  const missedBlock = !missed.length ? '' : PHOTO_UI.pickMissed ? missedPicker(missed) : `<button type="button" class="pose-lib photo-missed" data-act="photos-missed">Add a missed Sunday</button>`;
   return `<button type="button" class="td-back" data-act="photos-back">Back</button>
     <p class="photo-kicker">Progress photos</p>
     <h2 class="gym-screen-title">Sundays</h2>
-    <p class="photo-note">Each Sunday is one update. Today is included. Past Sundays you missed are listed too.</p>
+    <p class="photo-note">Each Sunday is one update. Today is included.</p>
     ${todayRow}
-    ${earlier.length ? `<p class="photo-h">Earlier updates</p><p class="photo-note">Saved on their original date. Left as they were.</p>${oldRows}` : ''}
     ${rest}
+    ${earlier.length ? `<p class="photo-h">Earlier updates</p><p class="photo-note">Saved on their original date. Left as they were.</p>${oldRows}` : ''}
+    ${missedBlock}
     <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>`;
 }
 function paintGuide() {
@@ -2084,6 +2100,7 @@ function openPhotos() {
   PHOTO_UI.open = true;
   PHOTO_UI.mode = 'list';
   PHOTO_UI.week = weekSunday(today());
+  PHOTO_UI.pickMissed = false;
   PHOTO_UI.snapTop = true;
   $('#photos').hidden = false;
   paintPhotos();
@@ -2091,6 +2108,7 @@ function openPhotos() {
 }
 function closePhotos() {
   PHOTO_UI.open = false;
+  PHOTO_UI.pickMissed = false;
   photoPending = null;
   const el = $('#photos'); if (el) el.hidden = true;
 }
@@ -3669,9 +3687,23 @@ $('#photos').addEventListener('click', e => {
     return;
   }
   if (e.target.closest('[data-act=photos-cancel-library]')) { photoPending = null; paintPhotos(); return; }
+  if (e.target.closest('[data-act=photos-missed]')) { PHOTO_UI.pickMissed = true; paintPhotos(); return; }
+  if (e.target.closest('[data-act=photos-missed-cancel]')) { PHOTO_UI.pickMissed = false; paintPhotos(); return; }
+  if (e.target.closest('[data-act=photos-missed-open]')) {
+    const sel = $('[data-photo-missed-week]', $('#photos'));
+    const week = sel && sel.value;
+    if (!week || !missedSundays().includes(week)) return;
+    photoPending = null;
+    PHOTO_UI.pickMissed = false;
+    PHOTO_UI.mode = 'guide';
+    PHOTO_UI.week = week;
+    PHOTO_UI.snapTop = true;
+    paintPhotos();
+    return;
+  }
   if (e.target.closest('[data-act=photos-back]')) {
     photoPending = null;
-    if (PHOTO_UI.mode === 'compare' || PHOTO_UI.mode === 'guide') { PHOTO_UI.mode = 'list'; PHOTO_UI.snapTop = true; paintPhotos(); }
+    if (PHOTO_UI.mode === 'compare' || PHOTO_UI.mode === 'guide') { PHOTO_UI.mode = 'list'; PHOTO_UI.pickMissed = false; PHOTO_UI.snapTop = true; paintPhotos(); }
     else closePhotos();
     return;
   }
@@ -3721,7 +3753,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v47';
+const APP_BUILD = 'peakfit-v48';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
