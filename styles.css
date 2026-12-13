@@ -687,9 +687,12 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .photos.is-wipe{overflow:hidden;background:#000}
 .photos.is-wipe .photos-in{position:absolute;inset:0;max-width:none;margin:0;padding:0}
 .wipe{position:absolute;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none}
-.wipe-photo,.wipe-pane{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
-.wipe-b,.wipe-new{z-index:1}
+.wipe-hold{position:absolute;inset:0;overflow:hidden;background:#000}
+.wipe-hold.wipe-b,.wipe-hold.wipe-new{z-index:1}
+.wipe-frame.is-cover{width:100%;height:100%;object-fit:cover;display:block}
+.wipe-frame.is-framed{position:absolute;left:0;top:0;max-width:none;object-fit:fill}
 .wipe-empty{background:#000}
+.wipe-hint{margin:4px 0 0;text-align:center;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 6px #000}
 .wipe-line{position:absolute;top:0;bottom:0;z-index:3;width:3px;margin-left:-1.5px;background:#0066FF;box-shadow:0 0 0 1px #fff;pointer-events:none}
 .wipe-line::after{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:99px;border:3px solid #0066FF;background:#000;box-shadow:0 0 0 1px #fff}
 .wipe-hud,.wipe-foot,.wipe-side{position:absolute;z-index:4;pointer-events:none}

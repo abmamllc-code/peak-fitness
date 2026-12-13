@@ -1773,7 +1773,8 @@ const OLD_POSES = [
 ];
 const PHOTO_TIPS = 'Sunday, after the toilet and before food or water. Same spot, same lighting, same distance: phone at chest height, about 2 metres, full body from head to knees. Same clothing (shorts). No pump.';
 let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
-let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null, pickMissed: false };
+let PHOTO_FRAMES = new Map();
+let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null, pickMissed: false, adjust: null };
 let photoPending = null;
 let photoLoading = false, photoAgain = false;
 function weekMonday(isoDate) {
@@ -1791,13 +1792,14 @@ function photoDb() {
     let settled = false;
     const timer = setTimeout(() => { if (!settled) { settled = true; reject(new Error('photos timed out')); } }, 4000);
     const finish = (fn, value) => { if (settled) return; settled = true; clearTimeout(timer); fn(value); };
-    const req = indexedDB.open('peakfit.photos.v1', 1);
+    const req = indexedDB.open('peakfit.photos.v1', 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains('shots')) {
         const st = db.createObjectStore('shots', { keyPath: 'id' });
         st.createIndex('profile', 'profile');
       }
+      if (!db.objectStoreNames.contains('frames')) db.createObjectStore('frames', { keyPath: 'id' });
     };
     req.onsuccess = () => {
       const db = req.result;
@@ -1836,7 +1838,7 @@ function groupPhotos(rows) {
   rows.forEach(r => {
     if (!r || !r.week || !r.blob) return;
     if (!map.has(r.week)) map.set(r.week, { week: r.week, shots: {} });
-    map.get(r.week).shots[r.slot] = { url: URL.createObjectURL(r.blob), blob: r.blob };
+    map.get(r.week).shots[r.slot] = { url: URL.createObjectURL(r.blob), blob: r.blob, id: r.id };
   });
   return Array.from(map.values()).sort((a, b) => a.week < b.week ? 1 : -1);
 }
@@ -1879,7 +1881,7 @@ function weekSlides(week) {
     const shot = week.shots[slot];
     if (!shot || used.has(slot)) return;
     used.add(slot);
-    slides.push({ id: slot, line: line, url: shot.url });
+    slides.push({ id: slot, line: line, url: shot.url, shotId: shot.id });
   };
   POSES.forEach(p => {
     if (week.shots[p.id]) take(p.id, p.line);
@@ -1900,9 +1902,12 @@ async function refreshPhotos() {
   photoLoading = true;
   try {
     const rows = await photoAll(token);
+    const frames = await frameAll().catch(() => []);
     if (ACTIVE === token) {
       revokePhotoUrls();
+      PHOTO_FRAMES = new Map((frames || []).map(f => [f.id, f]));
       PHOTO_CACHE = { profile: token, ready: true, weeks: groupPhotos(rows) };
+      queueBodyFrames();
     }
   } catch (e) {
     console.warn('PEAK photos', e);
@@ -2092,6 +2097,241 @@ function paintList() {
     ${missedBlock}
     <p class="photo-note">Saved on this phone only. Not sent to sync, and not shown to Ismail.</p>`;
 }
+const BODY_TARGET = 0.78;
+let poseTask = null;
+let poseBroken = false;
+function frameAll() {
+  return photoDb().then(db => new Promise((resolve, reject) => {
+    if (!db.objectStoreNames.contains('frames')) { db.close(); resolve([]); return; }
+    const tx = db.transaction('frames', 'readonly');
+    const req = tx.objectStore('frames').getAll();
+    let rows = [];
+    req.onsuccess = () => { rows = req.result || []; };
+    tx.oncomplete = () => { db.close(); resolve(rows); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function framePut(row) {
+  return photoDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('frames', 'readwrite');
+    tx.objectStore('frames').put(row);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function frameDelete(id) {
+  return photoDb().then(db => new Promise((resolve, reject) => {
+    if (!db.objectStoreNames.contains('frames')) { db.close(); resolve(); return; }
+    const tx = db.transaction('frames', 'readwrite');
+    tx.objectStore('frames').delete(id);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+}
+function loadPose() {
+  if (poseBroken) return Promise.reject(new Error('pose'));
+  if (!poseTask) poseTask = import('./assets/pose/vision_bundle.mjs').then(async mod => {
+    const vision = await mod.FilesetResolver.forVisionTasks('./assets/pose/wasm');
+    return mod.PoseLandmarker.createFromOptions(vision, {
+      baseOptions: { modelAssetPath: './assets/pose/pose_landmarker_lite.task', delegate: 'CPU' },
+      runningMode: 'IMAGE',
+      numPoses: 1,
+      minPoseDetectionConfidence: 0.35,
+      minPosePresenceConfidence: 0.35
+    });
+  }).catch(err => { poseTask = null; poseBroken = true; throw err; });
+  return poseTask;
+}
+function bodyBox(marks, iw, ih) {
+  if (!marks || marks.length < 6) return null;
+  const on = marks.map((p, i) => p && (p.visibility == null || p.visibility >= 0.4) ? i : -1).filter(i => i >= 0);
+  if (![11, 12, 23, 24].some(i => on.includes(i))) return null;
+  let minX = 1, minY = 1, maxX = 0, maxY = 0, n = 0;
+  on.forEach(i => {
+    const p = marks[i];
+    if (p.x < 0 || p.y < 0 || p.x > 1 || p.y > 1) return;
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+    n++;
+  });
+  if (n < 6 || maxX - minX < 0.05 || maxY - minY < 0.1) return null;
+  const pw = (maxX - minX) * 0.1, ph = (maxY - minY) * 0.08;
+  minX = Math.max(0, minX - pw); minY = Math.max(0, minY - ph);
+  maxX = Math.min(1, maxX + pw); maxY = Math.min(1, maxY + ph);
+  return { x: minX * iw, y: minY * ih, w: (maxX - minX) * iw, h: (maxY - minY) * ih };
+}
+function detectBody(blob) {
+  return loadPose().then(pose => new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(blob);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const res = pose.detect(img);
+        const marks = res && res.landmarks && res.landmarks[0];
+        const box = bodyBox(marks, img.naturalWidth, img.naturalHeight);
+        URL.revokeObjectURL(url);
+        resolve(box ? { iw: img.naturalWidth, ih: img.naturalHeight, box } : null);
+      } catch (err) { URL.revokeObjectURL(url); reject(err); }
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('image')); };
+    img.src = url;
+  }));
+}
+let frameChain = Promise.resolve();
+function queueBodyFrames() {
+  if (poseBroken) return;
+  (PHOTO_CACHE.weeks || []).forEach(w => Object.keys(w.shots || {}).forEach(slot => {
+    const shot = w.shots[slot];
+    if (!shot || !shot.id || !shot.blob || PHOTO_FRAMES.has(shot.id)) return;
+    frameChain = frameChain.then(() => detectBody(shot.blob).then(found => {
+      const row = found
+        ? { id: shot.id, iw: found.iw, ih: found.ih, box: found.box, source: 'pose', at: Date.now() }
+        : { id: shot.id, source: 'none', at: Date.now() };
+      return framePut(row).then(() => {
+        PHOTO_FRAMES.set(shot.id, row);
+        const wipe = $('.wipe', $('#photos'));
+        if (wipe && PHOTO_UI.open) layoutFrames(wipe);
+      });
+    }).catch(err => { console.warn('PEAK pose', err); }));
+  }));
+}
+function viewOf(img) {
+  const pane = img.closest('.wipe-hold') || img.parentElement;
+  const r = pane.getBoundingClientRect();
+  return { w: r.width || window.innerWidth, h: r.height || window.innerHeight };
+}
+function frameBox(frame, iw, ih) {
+  if (!frame || !frame.box) return null;
+  const sx = frame.iw ? iw / frame.iw : 1;
+  const sy = frame.ih ? ih / frame.ih : 1;
+  const b = frame.box;
+  return { x: b.x * sx, y: b.y * sy, w: b.w * sx, h: b.h * sy };
+}
+function coverBox(iw, ih, view) {
+  const s = Math.max(view.w / iw, view.h / ih);
+  const visW = view.w / s, visH = view.h / s;
+  const w = visW * BODY_TARGET, h = visH * BODY_TARGET;
+  return { x: (iw - w) / 2, y: (ih - h) / 2, w, h };
+}
+function setCover(img) {
+  img.classList.add('is-cover');
+  img.classList.remove('is-framed');
+  img.style.width = '';
+  img.style.height = '';
+  img.style.transform = '';
+  img.style.transformOrigin = '';
+}
+function paintFrame(img, box, view) {
+  if (!box || !(box.h > 1) || !(box.w > 1)) { setCover(img); return; }
+  const scale = (view.h * BODY_TARGET) / box.h;
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+  img.classList.remove('is-cover');
+  img.classList.add('is-framed');
+  img.style.width = img.naturalWidth + 'px';
+  img.style.height = img.naturalHeight + 'px';
+  img.style.transformOrigin = '0 0';
+  img.style.transform = 'translate(' + (view.w / 2 - cx * scale) + 'px,' + (view.h / 2 - cy * scale) + 'px) scale(' + scale + ')';
+}
+function applyFrame(img) {
+  if (!img) return;
+  const run = () => {
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    if (!iw || !ih) return;
+    const id = img.dataset.frameId;
+    const adj = PHOTO_UI.adjust && PHOTO_UI.adjust.boxes && id && PHOTO_UI.adjust.boxes[id];
+    const box = adj ? adj.box : frameBox(id && PHOTO_FRAMES.get(id), iw, ih);
+    if (!box) { setCover(img); return; }
+    paintFrame(img, box, viewOf(img));
+  };
+  if (img.complete && img.naturalWidth) run();
+  else img.addEventListener('load', run, { once: true });
+}
+function layoutFrames(root) {
+  if (!root) return;
+  $$('.wipe-frame', root).forEach(applyFrame);
+}
+function framePhoto(src, alt, shotId) {
+  const id = shotId ? ' data-frame-id="' + esc(shotId) + '"' : '';
+  return '<img class="wipe-frame is-cover"' + id + ' src="' + (src ? esc(src) : '') + '" alt="' + esc(alt || '') + '">';
+}
+function adjustChrome() {
+  return '<div class="wipe-actions"><button type="button" class="wipe-edit" data-act="photos-adjust">Adjust</button><button type="button" class="wipe-edit" data-act="photos-adjust-save" hidden>Save</button><button type="button" class="wipe-edit" data-act="photos-adjust-cancel" hidden>Cancel</button></div><p class="wipe-hint" hidden>Drag and pinch</p>';
+}
+function showAdjustChrome(on) {
+  $$('[data-act=photos-adjust]', $('#photos')).forEach(b => { b.hidden = on; });
+  $$('[data-act=photos-adjust-save], [data-act=photos-adjust-cancel]', $('#photos')).forEach(b => { b.hidden = !on; });
+  $$('.wipe-hint', $('#photos')).forEach(b => { b.hidden = !on; });
+}
+function ensureAdjustBox(img) {
+  const id = img.dataset.frameId;
+  if (!id || !PHOTO_UI.adjust) return null;
+  if (!PHOTO_UI.adjust.boxes) PHOTO_UI.adjust.boxes = {};
+  if (PHOTO_UI.adjust.boxes[id]) return PHOTO_UI.adjust.boxes[id];
+  const iw = img.naturalWidth, ih = img.naturalHeight;
+  const known = frameBox(PHOTO_FRAMES.get(id), iw, ih);
+  const box = known ? { x: known.x, y: known.y, w: known.w, h: known.h } : coverBox(iw, ih, viewOf(img));
+  PHOTO_UI.adjust.boxes[id] = { box, iw, ih };
+  return PHOTO_UI.adjust.boxes[id];
+}
+function bindAdjust(root) {
+  const pts = new Map();
+  let drag = null;
+  root.addEventListener('pointerdown', e => {
+    if (!PHOTO_UI.adjust) return;
+    if (e.target.closest('button, a, input, select, label')) return;
+    const img = PHOTO_UI.mode === 'show' ? $('.wipe-a .wipe-frame', root) : (e.clientX < root.getBoundingClientRect().left + root.getBoundingClientRect().width * (PHOTO_UI.split == null ? 0.5 : PHOTO_UI.split) ? $('.wipe-old .wipe-frame', root) : $('.wipe-new .wipe-frame', root));
+    if (!img || !img.dataset.frameId || !img.naturalWidth) return;
+    const rec = ensureAdjustBox(img);
+    if (!rec) return;
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { root.setPointerCapture(e.pointerId); } catch (_) {}
+    if (!drag || drag.id !== img.dataset.frameId) drag = { id: img.dataset.frameId, x: e.clientX, y: e.clientY, box: { x: rec.box.x, y: rec.box.y, w: rec.box.w, h: rec.box.h }, pinch: 0 };
+    if (pts.size >= 2) {
+      const pair = Array.from(pts.values());
+      drag.pinch = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) || 1;
+      drag.box = { x: rec.box.x, y: rec.box.y, w: rec.box.w, h: rec.box.h };
+      drag.x = e.clientX;
+      drag.y = e.clientY;
+    }
+  });
+  root.addEventListener('pointermove', e => {
+    if (!PHOTO_UI.adjust || !drag || !pts.has(e.pointerId)) return;
+    const p = pts.get(e.pointerId);
+    p.x = e.clientX; p.y = e.clientY;
+    const img = root.querySelector('.wipe-frame[data-frame-id="' + drag.id + '"]');
+    const rec = img && PHOTO_UI.adjust.boxes[drag.id];
+    if (!img || !rec) return;
+    if (pts.size >= 2 && drag.pinch) {
+      const pair = Array.from(pts.values());
+      const dist = Math.hypot(pair[0].x - pair[1].x, pair[0].y - pair[1].y) || 1;
+      const factor = Math.max(0.2, Math.min(5, dist / drag.pinch));
+      const cx = drag.box.x + drag.box.w / 2, cy = drag.box.y + drag.box.h / 2;
+      const h = Math.max(24, Math.min(img.naturalHeight * 3, drag.box.h / factor));
+      const w = drag.box.w * (h / drag.box.h);
+      rec.box.w = w; rec.box.h = h; rec.box.x = cx - w / 2; rec.box.y = cy - h / 2;
+    } else {
+      const view = viewOf(img);
+      const scale = (view.h * BODY_TARGET) / drag.box.h;
+      rec.box.x = drag.box.x - (e.clientX - drag.x) / scale;
+      rec.box.y = drag.box.y - (e.clientY - drag.y) / scale;
+      rec.box.w = drag.box.w;
+      rec.box.h = drag.box.h;
+    }
+    paintFrame(img, rec.box, viewOf(img));
+  });
+  const end = e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (drag && pts.size === 1) {
+      const rec = PHOTO_UI.adjust && PHOTO_UI.adjust.boxes[drag.id];
+      const left = pts.values().next().value;
+      if (rec && left) drag = { id: drag.id, x: left.x, y: left.y, box: { x: rec.box.x, y: rec.box.y, w: rec.box.w, h: rec.box.h }, pinch: 0 };
+    }
+    if (pts.size === 0) drag = null;
+  };
+  root.addEventListener('pointerup', end);
+  root.addEventListener('pointercancel', end);
+}
 function paintGuide() {
   const weekDate = PHOTO_UI.week || weekSunday(today());
   const week = weekBy(weekDate);
@@ -2119,8 +2359,8 @@ function paintShow() {
   const compare = savedWeeks().length >= 2 ? `<button type="button" class="wipe-edit" data-act="photos-compare">Compare</button>` : '';
   const dots = slides.map((s, i) => `<button type="button" class="${i === PHOTO_UI.slide ? 'on' : ''}" data-slide="${i}" aria-label="${esc(s.line)}"></button>`).join('');
   return `<div class="wipe" data-wipe="slide">
-    <img class="wipe-photo wipe-a" src="${esc(slide.url)}" alt="${esc(slide.line)}">
-    <img class="wipe-photo wipe-b" alt="" hidden>
+    <div class="wipe-hold wipe-a">${framePhoto(slide.url, slide.line, slide.shotId)}</div>
+    <div class="wipe-hold wipe-b" hidden><img class="wipe-frame is-cover" alt=""></div>
     <div class="wipe-line" hidden></div>
     <div class="wipe-hud">
       <button type="button" class="wipe-close" data-act="photos-back">Close</button>
@@ -2130,6 +2370,7 @@ function paintShow() {
     <div class="wipe-foot">
       <div class="slide-dots">${dots}</div>
       <div class="wipe-actions">${edit}${compare}</div>
+      ${adjustChrome()}
     </div>
   </div>`;
 }
@@ -2150,8 +2391,8 @@ function paintCompare() {
   const pane = (date, cls, clip) => {
     const shot = shotFor(weekBy(date), pose.id);
     const style = clip ? ` style="clip-path:inset(0 0 0 ${pct}%)"` : '';
-    if (!shot) return `<div class="wipe-pane wipe-empty ${cls}"${style}></div>`;
-    return `<img class="wipe-pane ${cls}" src="${esc(shot.url)}" alt="${esc(pose.line)}"${style}>`;
+    if (!shot) return `<div class="wipe-hold wipe-empty ${cls}"${style}></div>`;
+    return `<div class="wipe-hold ${cls}"${style}>${framePhoto(shot.url, pose.line, shot.id)}</div>`;
   };
   const side = (date, edge) => {
     const shot = shotFor(weekBy(date), pose.id);
@@ -2174,6 +2415,7 @@ function paintCompare() {
     <div class="wipe-foot">
       <div class="cmp-poses">${POSES.map(p => `<button type="button" class="chip${p.id === PHOTO_UI.pose ? ' on' : ''}" data-photo-pose="${p.id}">${esc(p.line)}</button>`).join('')}</div>
       <div class="wipe-picks">${picks}</div>
+      ${adjustChrome()}
     </div>
   </div>`;
 }
@@ -2190,16 +2432,20 @@ function paintPhotos() {
 function bindWipe() {
   const root = $('.wipe', $('#photos'));
   if (!root) return;
+  layoutFrames(root);
+  bindAdjust(root);
   if (root.dataset.wipe === 'compare') bindCompareLine(root);
   else bindSlideWipe(root);
 }
 function bindSlideWipe(root) {
   const slides = weekSlides(weekBy(PHOTO_UI.week));
   const over = $('.wipe-b', root);
+  const overImg = $('.wipe-frame', over);
   const line = $('.wipe-line', root);
   let drag = null;
   const box = () => root.getBoundingClientRect();
   root.addEventListener('pointerdown', e => {
+    if (PHOTO_UI.adjust) return;
     if (e.target.closest('button, a, input, select, label')) return;
     drag = { x: e.clientX, y: e.clientY, dir: 0, pid: e.pointerId, xPos: e.clientX - box().left };
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2215,8 +2461,10 @@ function bindSlideWipe(root) {
       const i = PHOTO_UI.slide || 0;
       if (i + next < 0 || i + next >= slides.length) { drag.dir = 'skip'; return; }
       drag.dir = next;
-      over.src = slides[i + next].url;
-      over.alt = slides[i + next].line;
+      overImg.src = slides[i + next].url;
+      overImg.alt = slides[i + next].line;
+      if (slides[i + next].shotId) overImg.dataset.frameId = slides[i + next].shotId;
+      applyFrame(overImg);
       over.hidden = false;
       line.hidden = false;
     }
@@ -2234,8 +2482,11 @@ function bindSlideWipe(root) {
     drag = null;
     const clear = () => {
       over.hidden = true;
-      over.removeAttribute('style');
-      over.src = '';
+      over.style.clipPath = '';
+      over.style.transition = '';
+      overImg.removeAttribute('src');
+      overImg.alt = '';
+      delete overImg.dataset.frameId;
       line.hidden = true;
       line.style.left = '';
       line.style.transition = '';
@@ -2277,6 +2528,7 @@ function bindCompareLine(root) {
     over.style.clipPath = `inset(0 0 0 ${x}px)`;
   };
   root.addEventListener('pointerdown', e => {
+    if (PHOTO_UI.adjust) return;
     if (e.target.closest('button, a, input, select, label')) return;
     pid = e.pointerId;
     try { root.setPointerCapture(e.pointerId); } catch (_) {}
@@ -2311,7 +2563,10 @@ async function savePhoto(week, slot, file) {
   if (!ACTIVE || !file) return;
   try {
     const blob = await compressPhoto(file);
-    await photoPut({ id: photoId(ACTIVE, week, slot), profile: ACTIVE, week, slot, blob, at: Date.now() });
+    const id = photoId(ACTIVE, week, slot);
+    await photoPut({ id, profile: ACTIVE, week, slot, blob, at: Date.now() });
+    await frameDelete(id).catch(() => {});
+    PHOTO_FRAMES.delete(id);
     PHOTO_CACHE.ready = false;
     await refreshPhotos();
   } catch (_) { toast('Couldn’t read that photo. Try another one.', { err: true }); }
@@ -2320,7 +2575,10 @@ async function deletePhoto(week, slot) {
   const shot = weekBy(week) && weekBy(week).shots[slot];
   const blob = shot && shot.blob;
   const profile = ACTIVE;
-  await photoDelete(photoId(profile, week, slot));
+  const id = photoId(profile, week, slot);
+  await photoDelete(id);
+  await frameDelete(id).catch(() => {});
+  PHOTO_FRAMES.delete(id);
   PHOTO_CACHE.ready = false;
   await refreshPhotos();
   if (blob) toast('Photo deleted', { undo: () => { photoPut({ id: photoId(profile, week, slot), profile, week, slot, blob, at: Date.now() }).then(() => { PHOTO_CACHE.ready = false; refreshPhotos(); }); } });
@@ -3898,7 +4156,7 @@ $('#photos').addEventListener('click', e => {
   }
   if (e.target.closest('[data-act=photos-back]')) {
     photoPending = null;
-    if (PHOTO_UI.mode === 'compare' || PHOTO_UI.mode === 'guide' || PHOTO_UI.mode === 'show') { PHOTO_UI.mode = 'list'; PHOTO_UI.pickMissed = false; PHOTO_UI.snapTop = true; paintPhotos(); }
+    if (PHOTO_UI.mode === 'compare' || PHOTO_UI.mode === 'guide' || PHOTO_UI.mode === 'show') { PHOTO_UI.mode = 'list'; PHOTO_UI.pickMissed = false; PHOTO_UI.adjust = null; PHOTO_UI.snapTop = true; paintPhotos(); }
     else closePhotos();
     return;
   }
@@ -3919,6 +4177,29 @@ $('#photos').addEventListener('click', e => {
     PHOTO_UI.mode = 'compare';
     PHOTO_UI.snapTop = true;
     paintPhotos();
+    return;
+  }
+  if (e.target.closest('[data-act=photos-adjust]')) {
+    PHOTO_UI.adjust = { boxes: {} };
+    showAdjustChrome(true);
+    return;
+  }
+  if (e.target.closest('[data-act=photos-adjust-cancel]')) {
+    PHOTO_UI.adjust = null;
+    showAdjustChrome(false);
+    layoutFrames($('.wipe', $('#photos')));
+    return;
+  }
+  if (e.target.closest('[data-act=photos-adjust-save]')) {
+    const boxes = PHOTO_UI.adjust && PHOTO_UI.adjust.boxes;
+    PHOTO_UI.adjust = null;
+    const writes = boxes ? Object.keys(boxes).map(id => {
+      const rec = boxes[id];
+      const row = { id, iw: rec.iw, ih: rec.ih, box: { x: rec.box.x, y: rec.box.y, w: rec.box.w, h: rec.box.h }, source: 'manual', at: Date.now() };
+      PHOTO_FRAMES.set(id, row);
+      return framePut(row);
+    }) : [];
+    Promise.all(writes).then(() => { showAdjustChrome(false); layoutFrames($('.wipe', $('#photos'))); }).catch(() => showAdjustChrome(false));
     return;
   }
   if (e.target.closest('[data-act=photos-edit]')) {
@@ -3974,7 +4255,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v50';
+const APP_BUILD = 'peakfit-v51';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
