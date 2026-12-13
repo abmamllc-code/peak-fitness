@@ -172,12 +172,20 @@ const LIB = {
     ['The pause at the top is the work.', 'Knees stay almost straight.', 'A full stretch at the bottom of every rep.'],
     ['Bouncing.', 'Bending the knees and using the quads.', 'A tiny range of motion.'],
     'Two feet if one is too hard, or a lighter load.', 'One leg at a time, or a slower lower.', ['Standing Calf Raise', 'Standing Calf Raises']),
+  abcrunch: EX('Machine Ab Crunch', 2, 8, '8', 90, 'Abs', 'abcrunch',
+    ['Sit in the machine with the pads on your chest or shoulders and your feet anchored.', 'Curl the ribs toward the hips, then return under control until the torso is tall.', 'Breathe out as you crunch and in as you return.'],
+    ['The hips stay down. The spine curls.', 'Don’t pull with the arms.', 'A short squeeze at the shortest point.'],
+    ['Yanking the pads with the hands.', 'Lifting the hips off the seat.', 'Bouncing through the rep.'],
+    'A lighter pin.', 'A pause at the shortest point.', ['Ab Crunch Machine', 'Ab Crunch', 'Seated Ab Crunch']),
 };
 const TX = key => { const x = LIB[key]; return { id: uid(), key, name: x.name, sets: x.sets, reps: x.reps, rest: x.rest, note: '' }; };
 const LEG_BASE = ['legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf'];
 const LEG_ARM_KEYS = new Set(['preacher', 'rope', 'curl', 'ohrope']);
 function legArmKeys(date) {
   return isoWeek(date || today()) % 2 === 0 ? ['preacher', 'rope'] : ['curl', 'ohrope'];
+}
+function legTail(date) {
+  return legArmKeys(date).concat(['abcrunch']);
 }
 function armSlot(key) {
   const x = LIB[key];
@@ -210,7 +218,7 @@ function applyLegArms(templates, date) {
   if (!templates || !Array.isArray(templates.legs)) return false;
   const legs = templates.legs;
   if (!LEG_BASE.every((k, i) => legs[i] && legs[i].key === k)) return false;
-  const want = legArmKeys(date);
+  const want = legTail(date);
   const tail = legs.slice(LEG_BASE.length);
   const same = tail.length === want.length && want.every((k, i) => tail[i] && tail[i].key === k && num(tail[i].sets) === 2 && num(tail[i].reps) === 8 && num(tail[i].rest) === 90);
   if (same) return false;
@@ -220,7 +228,7 @@ function applyLegArms(templates, date) {
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'mdip', 'latraise', 'preacher'].map(TX),
   pull: ['pulldown', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
-  legs: LEG_BASE.map(TX).concat(legArmKeys(today()).map(armSlot)),
+  legs: LEG_BASE.map(TX).concat(legTail(today()).map(armSlot)),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
 const PREVIOUS_PPL = new Set(['smith machine incline bench press', 'machine seated chest fly', 'dip', 'cable lateral raise', 'machine preacher curl', 'wide grip lat pulldown', 't bar row', 'cable seated row', 'cable rope tricep extension', 'barbell skullcrusher', 'machine seated single arm reverse fly', 'angled machine leg press', 'barbell straight leg deadlift', 'machine seated leg extension', 'machine seated leg curl', 'machine seated hip adduction', 'machine standing calf raise']);
@@ -327,7 +335,7 @@ function normalizeAthlete(d) {
     Object.keys(out.days).forEach(k => patchMeals(out.days[k] && out.days[k].meals));
     const seedTemplates = SEED_TEMPLATES();
     const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
-    const newShape = { push: 5, pull: 6, legs: 8 };
+    const newShape = { push: 5, pull: 6, legs: 9 };
     const namesMatchNew = ['push', 'pull', 'legs'].every(d => {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
@@ -736,6 +744,7 @@ const LIFT_ROWS = [
   { key: 'legcurl', name: 'Leg curl' },
   { key: 'adduct', name: 'Hip adduction' },
   { key: 'calf', name: 'Calf raise' },
+  { key: 'abcrunch', name: 'Ab crunch' },
 ];
 function epley(weight, reps) {
   if (!(weight > 0) || !(reps > 0)) return 0;
@@ -764,6 +773,7 @@ function mainOf(name) {
   if (/leg curl/i.test(n)) return 'legcurl';
   if (/adduct/i.test(n)) return 'adduct';
   if (/calf raise/i.test(n)) return 'calf';
+  if (/ab crunch|crunch machine/i.test(n)) return 'abcrunch';
   if (/seated row|cable row/i.test(n)) return 'cablerow';
   const lib = libFor(name);
   if (!lib) return null;
@@ -1348,7 +1358,7 @@ function lastLine(name, date) {
   const t = topSet(lt.sets);
   return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
-const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf']);
+const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'preacher', 'curl', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'abcrunch']);
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const src = n => `assets/exercises/${key}-${n}.webp`;
