@@ -167,11 +167,11 @@ const LIB = {
     ['Sit tall. Don’t lean to one side.', 'A short squeeze when the legs meet.', 'The return is slow. Don’t let the stack yank the legs open.'],
     ['Using momentum.', 'A range so small the inner thighs never work.', 'Pulling with the hands.'],
     'A lighter pin, or a smaller range.', 'A pause when the legs meet.', ['Thigh Adductor', 'Hip Adduction']),
-  calf: EX('Machine Standing Calf Raise', 2, 8, '8', 180, 'Calves', 'calf',
-    ['Stand in the machine, balls of the feet on the platform, heels free.', 'Drop the heels until you feel a stretch, then rise as high as you can and pause.', 'Breathe out as you rise. Move slowly enough that you can’t bounce.'],
-    ['The pause at the top is the work.', 'Knees stay almost straight.', 'A full stretch at the bottom of every rep.'],
+  calf: EX('Machine Calf Press', 2, 8, '8', 180, 'Calves', 'calf',
+    ['Sit in the press with the balls of your feet on the lower edge of the plate and your heels free.', 'Point the toes to press the plate, pause, then let the heels drop until you feel a stretch.', 'Knees stay softly straight. Don’t bounce.'],
+    ['Balls of the feet on the plate. Heels free.', 'Knees stay softly straight.', 'Pause at the top. A full stretch at the bottom.'],
     ['Bouncing.', 'Bending the knees and using the quads.', 'A tiny range of motion.'],
-    'Two feet if one is too hard, or a lighter load.', 'One leg at a time, or a slower lower.', ['Standing Calf Raise', 'Standing Calf Raises']),
+    'A lighter load.', 'A pause at the top, or one leg at a time.', ['Calf Press', 'Machine Standing Calf Raise', 'Standing Calf Raise', 'Standing Calf Raises']),
   abcrunch: EX('Machine Ab Crunch', 2, 8, '8', 90, 'Abs', 'abcrunch',
     ['Sit in the machine with the pads on your chest or shoulders and your feet anchored.', 'Curl the ribs toward the hips, then return under control until the torso is tall.', 'Breathe out as you crunch and in as you return.'],
     ['The hips stay down. The spine curls.', 'Don’t pull with the arms.', 'A short squeeze at the shortest point.'],
@@ -226,6 +226,24 @@ function renameHinge(templates) {
       if (t.name !== lib.name || t.key !== 'sldl') {
         t.name = lib.name;
         t.key = 'sldl';
+        changed = true;
+      }
+    });
+  });
+  return changed;
+}
+function renameCalf(templates) {
+  if (!templates) return false;
+  const old = new Set(['machine standing calf raise', 'standing calf raise', 'standing calf raises']);
+  let changed = false;
+  ['push', 'pull', 'legs'].forEach(day => {
+    (templates[day] || []).forEach(t => {
+      if (!t) return;
+      if (t.key !== 'calf' && !old.has(normExName(t.name))) return;
+      const lib = LIB.calf;
+      if (t.name !== lib.name || t.key !== 'calf') {
+        t.name = lib.name;
+        t.key = 'calf';
         changed = true;
       }
     });
@@ -363,6 +381,7 @@ function normalizeAthlete(d) {
     }
     renameLegPress(out.gym.templates);
     renameHinge(out.gym.templates);
+    renameCalf(out.gym.templates);
     applyLegArms(out.gym.templates, today());
     alignLiveSessions(out.workouts, out.gym.templates);
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
@@ -762,7 +781,7 @@ const LIFT_ROWS = [
   { key: 'legext', name: 'Leg extension' },
   { key: 'legcurl', name: 'Leg curl' },
   { key: 'adduct', name: 'Hip adduction' },
-  { key: 'calf', name: 'Calf raise' },
+  { key: 'calf', name: 'Calf press' },
   { key: 'abcrunch', name: 'Ab crunch' },
 ];
 function epley(weight, reps) {
@@ -792,7 +811,7 @@ function mainOf(name) {
   if (/leg extension/i.test(n)) return 'legext';
   if (/leg curl/i.test(n)) return 'legcurl';
   if (/adduct/i.test(n)) return 'adduct';
-  if (/calf raise/i.test(n)) return 'calf';
+  if (/calf (raise|press)/i.test(n)) return 'calf';
   if (/ab crunch|crunch machine/i.test(n)) return 'abcrunch';
   if (/seated row|cable row/i.test(n)) return 'cablerow';
   const lib = libFor(name);
@@ -3668,7 +3687,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v44';
+const APP_BUILD = 'peakfit-v45';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
