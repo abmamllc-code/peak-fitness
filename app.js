@@ -142,11 +142,11 @@ const LIB = {
     ['Lead with the elbow.', 'Don’t shrug.', 'A light squeeze when the arm is out to the side.'],
     ['Using the lower back to swing.', 'Turning it into a row.', 'Going so heavy the arm never reaches the shoulder.'],
     'Both arms together on a lighter pin.', 'A pause with the arm out to the side.', ['Reverse Fly', 'Rear Delt Fly']),
-  legpress: EX('Angled Machine Leg Press', 2, 8, '8', 180, 'Quads, glutes', 'legpress',
-    ['Sit in the angled press, feet about shoulder width on the platform, slightly turned out.', 'Lower until the knees are around 90 degrees, then press until the legs are straight without locking hard.', 'Breathe in as the sled comes down and out as you press.'],
-    ['Lower back stays against the pad.', 'Knees track over the toes.', 'Don’t bounce the stoppers at the bottom.'],
-    ['Letting the hips tuck and the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
-    'A lighter sled, or feet higher on the platform.', 'Feet lower on the platform, or a pause at the bottom.', ['Leg Press']),
+  legpress: EX('Machine Seated Leg Press', 2, 8, '8', 180, 'Quads, glutes', 'legpress',
+    ['Sit with your back on the pad and your feet on the plate, about shoulder width.', 'Lower until the knees are about 90 degrees, then press until the legs are straight without locking hard.', 'Breathe in as the plate comes back and out as you press.'],
+    ['Back stays on the pad.', 'Knees track over the toes.', 'Don’t lock the knees hard.'],
+    ['Letting the lower back peel off the pad.', 'Locking the knees with a snap.', 'A range so short the quads never work.'],
+    'A lighter pin.', 'A pause with the knees bent.', ['Leg Press', 'Leg Press Machine', 'Angled Machine Leg Press', 'Angled Leg Press']),
   sldl: EX('Barbell Straight Leg Deadlift', 2, 8, '8', 180, 'Hamstrings, glutes', 'sldl',
     ['Feet under the hips, bar at the thighs, knees almost straight.', 'Hinge and slide the bar down the legs until the hamstrings are loaded, then stand by driving the hips forward.', 'Breathe in as you hinge and out as you stand.'],
     ['Knees stay softly straight. They don’t bend into a squat.', 'Back stays flat. The bar stays on the legs.', 'Stop when the hips can’t go back any further without the back rounding.'],
@@ -187,6 +187,24 @@ function legArmLabel(date) {
   return isoWeek(date || today()) % 2 === 0
     ? 'This week · preacher curls and pushdowns'
     : 'This week · standing curls and overhead extensions';
+}
+function renameLegPress(templates) {
+  if (!templates) return false;
+  let changed = false;
+  ['push', 'pull', 'legs'].forEach(day => {
+    (templates[day] || []).forEach(t => {
+      if (!t) return;
+      const angled = normExName(t.name) === 'angled machine leg press' || normExName(t.name) === 'angled leg press';
+      if (t.key !== 'legpress' && !angled) return;
+      const lib = LIB.legpress;
+      if (t.name !== lib.name || t.key !== 'legpress') {
+        t.name = lib.name;
+        t.key = 'legpress';
+        changed = true;
+      }
+    });
+  });
+  return changed;
 }
 function applyLegArms(templates, date) {
   if (!templates || !Array.isArray(templates.legs)) return false;
@@ -317,6 +335,7 @@ function normalizeAthlete(d) {
     if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
+    renameLegPress(out.gym.templates);
     applyLegArms(out.gym.templates, today());
     alignLiveSessions(out.workouts, out.gym.templates);
     Object.keys(out.workouts).forEach(k => { const w = out.workouts[k]; if (w && w.tick) delete w.tick; });
@@ -1547,7 +1566,7 @@ function renderGymGuide(w) {
     ${blockList('Avoid', c.mistakes, 'g-bad')}
     <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
     <section class="g-block"><h3>Log the sets</h3><p class="g-lead">Tick a set and the rest timer starts. Weight and reps are saved for next time.</p>${sets}</section>
-    <p class="g-credit">Photos: free-exercise-db, public domain.</p>${nav}`;
+    <p class="g-credit">${c.pose === 'legpress' ? 'Photo: Centers for Disease Control and Prevention, public domain.' : 'Photos: free-exercise-db, public domain.'}</p>${nav}`;
 }
 function renderGymPreview(day) {
   const meta = SPLIT[day];
@@ -3619,7 +3638,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v40';
+const APP_BUILD = 'peakfit-v41';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
