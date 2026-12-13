@@ -683,6 +683,7 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .sunday-row.is-today{border-color:#0066FF}
 .earlier-row{min-height:48px;padding:8px 12px;margin:0 0 8px}
 .earlier-row b{font-size:15px;font-weight:700}
+.photo-missed{margin:4px 0 16px}
 .photo-week{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:8px;border-radius:16px;background:var(--bg-elev);border:1px solid var(--line);text-align:left;color:inherit}
 .photo-week img,.photo-week .ph{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:10px;background:#0a0c12}
 .photo-week b{font-size:14px}
