@@ -6,7 +6,7 @@ The free set does not include every machine by its exact name. Approximate match
 
 key        id        source name                                              match
 smith      5v7KYld   smith incline bench press                                exact
-fly        7saC5zz   cable decline fly                                        approximate: no pec-deck machine in the free set
+fly        v3xmPAR   Machine Seated Fly                                       approximate: seated cable fly, back on the seat; elbows are not a chicken-wing pec deck
 mdip       BRImeP8   Machine Seated Dip                                       exact
 latraise   goJ6ezq   cable lateral raise                                      exact
 dblat      DsgkuIt   dumbbell lateral raise                                   exact
@@ -18,7 +18,7 @@ cablerow   fUBheHs   cable seated row                                         ex
 rope       dU605di   cable pushdown (with rope attachment)                    exact
 ohrope     2IxROQ1   cable overhead triceps extension (rope attachment)       exact
 revfly     myfUsKf   Machine Seated Reverse Fly                               exact
-curl       25GPyDY   barbell curl                                             exact
+curl       BU15nH4   dumbbell alternate biceps curl                           approximate: alternating dumbbells, no lean into the working arm
 legpress   9KU9TYF   Machine Horizontal Single-Leg Press                      approximate: single-leg horizontal press, not a bilateral sled
 sldl       hrVQWvE   Barbell Straight-Leg Deadlift                            exact
 legext     my33uHU   Machine Leg Extension                                    exact
