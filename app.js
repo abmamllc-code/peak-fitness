@@ -240,7 +240,7 @@ function renameCalf(templates) {
   return changed;
 }
 const SEED_TEMPLATES = () => ({
-  push: ['smith', 'fly', 'latraise', 'curl', 'dblat', 'preacher'].map(TX),
+  push: ['smith', 'fly', 'mdip', 'latraise', 'curl', 'dblat', 'preacher'].map(TX),
   pull: ['dsrow', 'pulldown', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: LEG_BASE.map(TX),
 });
@@ -280,6 +280,10 @@ function isCurrentPpl(templates) {
   if (keys('pull').join(',') !== 'pulldown,dsrow,cablerow,rope,ohrope,revfly') return false;
   const legs = keys('legs');
   return legs.slice(0, 6).join(',') === 'legpress,sldl,legext,legcurl,adduct,calf' && legs.includes('abcrunch');
+}
+function isPushWithoutDips(templates) {
+  const keys = (templates && templates.push || []).map(t => t && t.key);
+  return keys.join(',') === 'smith,fly,latraise,curl,dblat,preacher';
 }
 
 function blank() {
@@ -356,12 +360,12 @@ function normalizeAthlete(d) {
     Object.keys(out.days).forEach(k => patchMeals(out.days[k] && out.days[k].meals));
     const seedTemplates = SEED_TEMPLATES();
     const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
-    const newShape = { push: 6, pull: 6, legs: 7 };
+    const newShape = { push: 7, pull: 6, legs: 7 };
     const namesMatchNew = ['push', 'pull', 'legs'].every(d => {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || isCurrentPpl(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || isCurrentPpl(out.gym.templates) || isPushWithoutDips(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
     renameLegPress(out.gym.templates);
@@ -4300,7 +4304,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v55';
+const APP_BUILD = 'peakfit-v56';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
