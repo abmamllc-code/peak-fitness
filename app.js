@@ -241,7 +241,7 @@ function renameCalf(templates) {
 }
 const SEED_TEMPLATES = () => ({
   push: ['smith', 'fly', 'latraise', 'curl', 'dblat', 'preacher'].map(TX),
-  pull: ['pulldown', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
+  pull: ['dsrow', 'pulldown', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: LEG_BASE.map(TX),
 });
 const OLD_PROGRAMME = new Set(['barbell bench press', 'seated overhead press', 'incline dumbbell press', 'dumbbell lateral raise', 'cable triceps pushdown', 'overhead triceps extension', 'barbell deadlift', 'lat pulldown', 'seated cable row', 'face pull', 'dumbbell curl', 'hammer curl', 'barbell back squat', 'romanian deadlift', 'leg press', 'seated leg curl', 'standing calf raise', 'cable crunch']);
@@ -4300,7 +4300,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v53';
+const APP_BUILD = 'peakfit-v54';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
