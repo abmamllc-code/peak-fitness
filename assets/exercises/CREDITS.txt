@@ -6,19 +6,19 @@ The free set does not include every machine by its exact name. Approximate match
 
 key        id        source name                                              match
 smith      5v7KYld   smith incline bench press                                exact
-fly        v3xmPAR   Machine Seated Fly                                       approximate: seated cable fly, back on the seat; elbows are not a chicken-wing pec deck
+fly        custom    Mixamo Xbot, seated, elbows bent, arms open and close   custom: pec-deck cue. Simple seat prop. Not a pad machine.
 mdip       BRImeP8   Machine Seated Dip                                       exact
-latraise   goJ6ezq   cable lateral raise                                      exact
-dblat      DsgkuIt   dumbbell lateral raise                                   exact
+latraise   custom    Mixamo Xbot, one arm raised from a low cable            custom: knee-height cable, one arm. Cable is a simple prop. No wrist wrap.
+dblat      custom    Mixamo Xbot, both arms lift slightly in front           custom: dumbbells travel slightly in front of the body. No dumbbell meshes.
 preacher   b6hQYMb   Machine Preacher Curl                                    exact
-pulldown   LEprlgG   cable lat pulldown full range of motion                  approximate: not labelled wide-grip
+pulldown   custom    Mixamo Xbot, seated, arms pulled down                    custom: elbows travel downward, back stays upright. Simple cable prop, not a wide-grip bar.
 tbar       aaXr7ld   Machine T Bar Row                                        exact
-dsrow      7I6LNUG   Machine Seated Row                                       approximate: lever seated row, not a diverging plate-loaded machine
-cablerow   fUBheHs   cable seated row                                         exact
-rope       dU605di   cable pushdown (with rope attachment)                    exact
-ohrope     2IxROQ1   cable overhead triceps extension (rope attachment)       exact
-revfly     myfUsKf   Machine Seated Reverse Fly                               exact
-curl       BU15nH4   dumbbell alternate biceps curl                           approximate: alternating dumbbells, no lean into the working arm
+dsrow      custom    Mixamo Xbot, chest on a pad, elbows out                  custom: elbows stay up while the arms pull. Simple pad.
+cablerow   custom    Mixamo Xbot, one arm pulls out to the side              custom: one-arm pull that stops as the elbow reaches the back.
+rope       custom    Mixamo Xbot, hinged, elbows tucked, arms straighten down custom: tucked to the chest, hinged forward, elbows lock straight down.
+ohrope     custom    Mixamo Xbot, lunge, rope overhead                        custom: turned away, lunged, elbows forward. Simple cable prop.
+revfly     custom    Mixamo Xbot, seated sideways, one arm opens             custom: sits sideways and opens the arm across the body. Simple pad.
+curl       custom    Mixamo Xbot, alternating curl with a lean               custom: lean into the working arm, sides alternate.
 legpress   9KU9TYF   Machine Horizontal Single-Leg Press                      approximate: single-leg horizontal press, not a bilateral sled
 sldl       hrVQWvE   Barbell Straight-Leg Deadlift                            exact
 legext     my33uHU   Machine Leg Extension                                    exact
