@@ -297,6 +297,7 @@ function blank() {
     workouts: {},                       // { 'YYYY-MM-DD': { exercises: [ {id,name,sets:[{id,reps,weight}]} ] } }
     saved: [],                          // earlier sessions kept when a second workout starts the same day
     bodyweight: [],                     // [ {id,date,value} ] (kg)
+    heightCm: null,                     // centimetres; Ali's screen shows feet and inches
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
   };
@@ -315,6 +316,7 @@ function normalizeAthlete(d) {
       workouts: d.workouts && typeof d.workouts === 'object' ? d.workouts : {},
       saved: Array.isArray(d.saved) ? d.saved.filter(w => w && w.date && w.id) : [],
       bodyweight: Array.isArray(d.bodyweight) ? d.bodyweight : [],
+      heightCm: num(d.heightCm) > 0 ? num(d.heightCm) : null,
       measure: Object.assign(b.measure, d.measure || {}),
       xp: {
         total: d.xp && num(d.xp.total) || 0,
@@ -760,10 +762,10 @@ function prevLabel(name, date, index) {
   const s = lt && lt.sets[index];
   if (!s || !(num(s.weight) > 0 || num(s.reps) > 0)) return '—';
   const w = num(s.weight), r = num(s.reps);
-  const wTxt = w % 1 ? fmt(w, 1) : String(Math.round(w));
+  const wTxt = useLb() ? fmtPlate(w) : (w % 1 ? fmt(w, 1) : String(Math.round(w)));
   const rTxt = r % 1 ? fmt(r, 1) : String(Math.round(r));
   if (w > 0 && r > 0) return wTxt + ' × ' + rTxt;
-  if (w > 0) return wTxt + ' kg';
+  if (w > 0) return wTxt + ' ' + wUnit();
   return rTxt + ' reps';
 }
 const topSet = sets => sets.reduce((best, s) => (!best || num(s.weight) > num(best.weight) || (num(s.weight) === num(best.weight) && num(s.reps) > num(best.reps))) ? s : best, null);
@@ -771,9 +773,10 @@ const setsSummary = sets => {
   if (!sets.length) return 'No sets yet';
   const reps = sets.map(s => num(s.reps));
   const same = sets.every(s => num(s.reps) === reps[0] && num(s.weight) === num(sets[0].weight));
-  if (same) return sets.length + ' × ' + reps[0] + (num(sets[0].weight) ? ' at ' + fmt(num(sets[0].weight)) + ' kg' : '');
+  const wBit = w => (useLb() ? fmtPlate(w) : fmt(num(w))) + ' ' + wUnit();
+  if (same) return sets.length + ' × ' + reps[0] + (num(sets[0].weight) ? ' at ' + wBit(sets[0].weight) : '');
   const t = topSet(sets);
-  return sets.length + ' sets, top ' + (num(t.weight) ? fmt(num(t.weight)) + ' kg × ' : '') + num(t.reps);
+  return sets.length + ' sets, top ' + (num(t.weight) ? wBit(t.weight) + ' × ' : '') + num(t.reps);
 };
 const volume = sets => sets.reduce((a, s) => a + num(s.reps) * num(s.weight), 0);
 function liftSeries() {
@@ -950,7 +953,8 @@ function paintStrength() {
   const bar = $('#strengthBar'); if (!bar) return;
   const book = strengthBook(S);
   const ready = book.points.length >= 2;
-  $('#tickN').textContent = ready ? fmt(book.points[book.points.length - 1].value, 0) : '—';
+  const score = ready ? (useLb() ? e1Lb(book.points[book.points.length - 1].value) : Math.round(book.points[book.points.length - 1].value)) : null;
+  $('#tickN').textContent = ready ? fmt(score, 0) : '—';
   const chg = $('#tickChg');
   chg.className = 'tick-chg';
   if (!ready) chg.textContent = 'Two sessions to start';
@@ -961,7 +965,7 @@ function paintStrength() {
   }
   $('#tickSpark').innerHTML = ready ? sparkSVG(book.points.slice(-16)) : '';
   bar.setAttribute('aria-label', ready && book.change
-    ? 'Strength score ' + fmt(book.points[book.points.length - 1].value, 0) + ', ' + (book.change.pct >= 0 ? 'up ' : 'down ') + fmt(Math.abs(book.change.pct), 1) + ' percent ' + (book.change.week ? 'versus last week' : 'since ' + shortDate(book.change.baseDate))
+    ? 'Strength score ' + fmt(score, 0) + (useLb() ? ' lb' : '') + ', ' + (book.change.pct >= 0 ? 'up ' : 'down ') + fmt(Math.abs(book.change.pct), 1) + ' percent ' + (book.change.week ? 'versus last week' : 'since ' + shortDate(book.change.baseDate))
     : 'Strength score. Log two sessions to start.');
 }
 let MKT = { range: '3M', key: 'total', book: null };
@@ -982,7 +986,8 @@ function titleFor(key, book) {
 function paintMarket() {
   const book = MKT.book || strengthBook(S);
   MKT.book = book;
-  const all = seriesFor(MKT.key, book);
+  const mode = MKT.key === 'body' ? 'body' : MKT.key === 'total' ? 'score' : 'plate';
+  const all = shownSeries(seriesFor(MKT.key, book), mode);
   const shown = rangePoints(all, MKT.range, today());
   $('#mktK').textContent = titleFor(MKT.key, book);
   const last = all.length ? all[all.length - 1].value : null;
@@ -996,7 +1001,7 @@ function paintMarket() {
     chg.textContent = chgText(pct) + '  ' + MKT.range;
     chg.classList.add(pct >= 0 ? 'up' : 'down');
   }
-  $('#mktChart').innerHTML = shown.length >= 2 ? chartSVG(shown, 'kg') : `<p class="mkt-empty">${all.length < 2 ? 'Log two sessions and this chart starts.' : 'Nothing in this range yet.'}</p>`;
+  $('#mktChart').innerHTML = shown.length >= 2 ? chartSVG(shown, wUnit()) : `<p class="mkt-empty">${all.length < 2 ? 'Log two sessions and this chart starts.' : 'Nothing in this range yet.'}</p>`;
   $$('#mktRanges button').forEach(b => b.classList.toggle('on', b.dataset.range === MKT.range));
   const more = $('#mktMore');
   if (MKT.key !== 'total') { more.innerHTML = ''; return; }
@@ -1004,13 +1009,15 @@ function paintMarket() {
     const pct = l.points.length >= 2 && l.change ? l.change.pct : null;
     const cls = pct == null ? '' : pct >= 0 ? 'up' : 'down';
     const pctTxt = pct == null ? (l.points.length ? 'New' : '—') : chgText(pct);
-    return `<button type="button" class="hold" data-lift="${l.key}"><span><b>${esc(l.name)}</b><span class="sub">${l.points.length ? 'Estimated 1-rep max' : 'No sets yet'}</span></span>${l.points.length >= 2 ? sparkSVG(l.points.slice(-12)) : '<svg class="spark" viewBox="0 0 64 24"></svg>'}<span class="hold-n"><strong>${l.value ? fmt(l.value, 0) : '—'}</strong><span class="${cls}">${pctTxt}</span></span></button>`;
+    const liftN = l.value ? (useLb() ? fmt(e1Lb(l.value), 0) : fmt(l.value, 0)) : '—';
+    return `<button type="button" class="hold" data-lift="${l.key}"><span><b>${esc(l.name)}</b><span class="sub">${l.points.length ? 'Estimated 1-rep max' : 'No sets yet'}</span></span>${l.points.length >= 2 ? sparkSVG(shownSeries(l.points, 'score').slice(-12)) : '<svg class="spark" viewBox="0 0 64 24"></svg>'}<span class="hold-n"><strong>${liftN}</strong><span class="${cls}">${pctTxt}</span></span></button>`;
   };
   let body = '';
   if (book.body) {
     const b = book.body;
     const pct = b.points.length >= 2 && b.change ? b.change.pct : null;
-    body = `<button type="button" class="hold" data-lift="body"><span><b>Body weight</b><span class="sub">kg</span></span>${b.points.length >= 2 ? sparkSVG(b.points.slice(-12)) : '<svg class="spark" viewBox="0 0 64 24"></svg>'}<span class="hold-n"><strong>${fmt(b.value, 1)}</strong><span class="${pct == null ? '' : pct >= 0 ? 'up' : 'down'}">${pct == null ? 'New' : chgText(pct)}</span></span></button>`;
+    const bodyN = useLb() ? bodyLb(b.value) : b.value;
+    body = `<button type="button" class="hold" data-lift="body"><span><b>Body weight</b><span class="sub">${wUnit()}</span></span>${b.points.length >= 2 ? sparkSVG(shownSeries(b.points, 'body').slice(-12)) : '<svg class="spark" viewBox="0 0 64 24"></svg>'}<span class="hold-n"><strong>${fmt(bodyN, 1)}</strong><span class="${pct == null ? '' : pct >= 0 ? 'up' : 'down'}">${pct == null ? 'New' : chgText(pct)}</span></span></button>`;
   }
   const c = book.consistency || { sessions: 0, mealsPct: null };
   const meals = c.mealsPct == null ? 'No meals logged this week' : c.mealsPct + '% meals hit';
@@ -1318,6 +1325,73 @@ const SHOP_WHERE_ALI = [
   'No prices are listed. UK prices are not used.',
 ];
 function forAli() { return ACTIVE === 'ali'; }
+const LB_PER_KG = 2.20462;
+const CM_PER_IN = 2.54;
+function useLb() { return forAli(); }
+function plateLb(kg) { return Math.round(num(kg) * LB_PER_KG * 2) / 2; }
+function bodyLb(kg) { return Math.round(num(kg) * LB_PER_KG * 10) / 10; }
+function e1Lb(kg) { return Math.round(num(kg) * LB_PER_KG); }
+function wUnit() { return useLb() ? 'lb' : 'kg'; }
+function fmtPlate(kg) {
+  const w = useLb() ? plateLb(kg) : num(kg);
+  if (!(w > 0)) return '';
+  return w % 1 ? fmt(w, 1) : String(Math.round(w));
+}
+function fieldWeight(kg) {
+  if (!(num(kg) > 0)) return '';
+  return useLb() ? fmtPlate(kg) : String(num(kg));
+}
+function readPlate(raw, stored) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (text === '') return '';
+  if (!useLb()) return num(text);
+  const shown = num(stored) > 0 ? plateLb(stored) : null;
+  const typed = num(text);
+  if (shown != null && Math.abs(typed - shown) < 0.001) return num(stored);
+  return (Math.round(typed * 2) / 2) / LB_PER_KG;
+}
+function readBody(raw, stored) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text || !(num(text) > 0)) return 0;
+  if (!useLb()) return round1(num(text));
+  const typed = Math.round(num(text) * 10) / 10;
+  if (num(stored) > 0 && typed === bodyLb(stored)) return num(stored);
+  return typed / LB_PER_KG;
+}
+function heightInches(cm) { return Math.round(num(cm) / CM_PER_IN); }
+function heightLabel(cm) {
+  if (!(num(cm) > 0)) return '';
+  if (!useLb()) {
+    const n = num(cm);
+    return (n % 1 ? fmt(n, 1) : String(Math.round(n))) + ' cm';
+  }
+  const inches = heightInches(cm);
+  return Math.floor(inches / 12) + "'" + (inches % 12) + '"';
+}
+function readHeight(ft, inch, stored) {
+  if (!useLb()) {
+    const cm = round1(num(ft));
+    if (!(cm > 0)) return null;
+    if (num(stored) > 0 && round1(num(stored)) === cm) return num(stored);
+    return cm;
+  }
+  const inches = Math.round(num(ft) * 12 + num(inch));
+  if (!(inches > 0)) return null;
+  if (num(stored) > 0 && heightInches(stored) === inches) return num(stored);
+  return Math.round(inches * CM_PER_IN * 10) / 10;
+}
+function shownSeries(points, mode) {
+  if (!useLb()) return points || [];
+  return (points || []).map(p => ({
+    date: p.date,
+    value: mode === 'body' ? bodyLb(p.value) : mode === 'plate' ? plateLb(p.value) : e1Lb(p.value),
+    reps: p.reps,
+  }));
+}
+function fmtVol(kg) {
+  const v = useLb() ? num(kg) * LB_PER_KG : num(kg);
+  return v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmtInt(v);
+}
 function shopStoreList() { return forAli() ? ALI_STORES : SHOP_STORES; }
 function shopAtMap() { return forAli() ? SHOP_AT_ALI : SHOP_AT; }
 function shopWhereList() { return forAli() ? SHOP_WHERE_ALI : SHOP_WHERE; }
@@ -1446,7 +1520,7 @@ function coachOf(ex) {
 function lastLine(name, date) {
   const lt = lastTime(name, date); if (!lt) return 'Last time: none yet';
   const t = topSet(lt.sets);
-  return t && num(t.weight) ? `Last time: ${fmt(num(t.weight))} kg × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
+  return t && num(t.weight) ? `Last time: ${useLb() ? fmtPlate(t.weight) : fmt(num(t.weight))} ${wUnit()} × ${num(t.reps)}` : `Last time: ${setsSummary(lt.sets)}`;
 }
 const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'dblat', 'preacher', 'curl', 'pulldown', 'tbar', 'dsrow', 'cablerow', 'rope', 'ohrope', 'revfly', 'legpress', 'sldl', 'legext', 'legcurl', 'adduct', 'calf', 'abcrunch']);
 function exercisePhoto(key, title) {
@@ -1651,7 +1725,7 @@ function renderGymGuide(w) {
   const sets = `<div class="sets guide-sets" data-ex="${e.id}">${e.sets.map((s, i) => `<div class="set${s.done ? ' is-done' : ''}" data-set="${s.id}"><button class="set-check${s.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${i + 1} done"><span>${i + 1}</span>${I.check}</button>
     <input class="field" data-sf="reps" inputmode="numeric" value="${num(s.reps) || ''}" placeholder="${s.target || 'reps'}" aria-label="Reps">
     <span class="x">×</span>
-    <div class="unit-wrap"><input class="field" data-sf="weight" inputmode="decimal" value="${num(s.weight) || ''}" placeholder="0" aria-label="Weight"><span>kg</span></div>
+    <div class="unit-wrap"><input class="field" data-sf="weight" inputmode="decimal" value="${fieldWeight(s.weight)}" placeholder="0" aria-label="Weight"><span>${wUnit()}</span></div>
     <button type="button" class="prev-set" data-act="use-prev">Previous: ${esc(prevLabel(e.name, today(), i))}</button>
     ${(s.pr && s.pr.length) ? '<span class="pr-chip">PR</span>' : ''}</div>`).join('')}</div>`;
   return `${bar}<p class="g-kicker">${DAYNAME[w.day]} · ${step.i + 1} of ${w.exercises.length}</p><h2 class="gym-screen-title">${esc(e.name)}</h2>
@@ -1677,7 +1751,7 @@ function renderGymPreview(day) {
     const rest = restLabel(num(t.rest) || (lib && lib.rest) || 180);
     const lt = lastTime(t.name, today());
     const top = lt && topSet((lt.sets || []).filter(s => num(s.weight) > 0));
-    const prev = top && num(top.weight) ? `<span class="sum-prev">Previous top set ${esc(fmt(num(top.weight), num(top.weight) % 1 ? 1 : 0))} kg × ${esc(String(num(top.reps)))}</span>` : '';
+    const prev = top && num(top.weight) ? `<span class="sum-prev">Previous top set ${esc(useLb() ? fmtPlate(top.weight) : fmt(num(top.weight), num(top.weight) % 1 ? 1 : 0))} ${wUnit()} × ${esc(String(num(top.reps)))}</span>` : '';
     return `<li><b>${esc(t.name)}</b><span>${esc(sets + ' × ' + reps + ' · ' + rest)}</span>${prev}</li>`;
   }).join('');
   return `<div class="gym-sum">
@@ -1697,17 +1771,17 @@ function renderGymSummary(w) {
   const mins = Math.max(1, Math.round((w.dur || sessionMs(w)) / 60000));
   const rows = w.exercises.map(e => {
     const done = e.sets.filter(loggedSet), t = topSet(done);
-    const bit = done.length ? (t && num(t.weight) ? `${fmt(num(t.weight))} kg × ${num(t.reps)}` : setsSummary(done)) : 'Skipped';
+    const bit = done.length ? (t && num(t.weight) ? `${useLb() ? fmtPlate(t.weight) : fmt(num(t.weight))} ${wUnit()} × ${num(t.reps)}` : setsSummary(done)) : 'Skipped';
     return `<div class="item"><div class="item-head"><div class="item-main"><div class="item-title">${esc(e.name)}</div><div class="item-sub">${done.length}/${e.sets.length} sets</div></div><div class="item-val">${esc(bit)}</div></div></div>`;
   }).join('');
   const kindWord = { weight: 'heaviest', reps: 'most reps', e1rm: 'best 1RM' };
-  const prs = (w.prs || []).map(p => `<li><b>${esc(p.name)}</b> · ${esc(fmt(p.weight, p.weight % 1 ? 1 : 0))} kg × ${esc(String(p.reps))} · ${esc((p.kinds || []).map(k => kindWord[k] || k).join(', '))}</li>`).join('');
+  const prs = (w.prs || []).map(p => `<li><b>${esc(p.name)}</b> · ${esc(useLb() ? fmtPlate(p.weight) : fmt(p.weight, p.weight % 1 ? 1 : 0))} ${wUnit()} × ${esc(String(p.reps))} · ${esc((p.kinds || []).map(k => kindWord[k] || k).join(', '))}</li>`).join('');
   const prBlock = prs ? `<section class="g-block"><h3>PRs</h3><ul class="pr-list">${prs}</ul></section>` : '';
   return `<p class="g-kicker">Finished · ${DAYNAME[w.day] || ''}</p><h2 class="gym-screen-title">Session saved</h2>
     ${prBlock}
     <div class="panel stats"><div class="stat"><div class="stat-v">${mins}</div><div class="stat-l">Minutes</div></div>
       <div class="stat"><div class="stat-v">${sets}<span class="stat-of">/${planned}</span></div><div class="stat-l">Sets</div></div>
-      <div class="stat"><div class="stat-v">${vol >= 10000 ? fmt(vol / 1000, 1) + 'k' : fmtInt(vol)}</div><div class="stat-l">Volume kg</div></div></div>
+      <div class="stat"><div class="stat-v">${fmtVol(vol)}</div><div class="stat-l">Volume ${wUnit()}</div></div></div>
     <div class="list">${rows}</div>
     <button class="pill pill-gold gym-start" data-act="gym-land">Back to gym</button>`;
 }
@@ -1726,7 +1800,7 @@ function refreshExerciseHead(item, e) {
   if (sub) sub.textContent = setsSummary(e.sets) + ' · ' + restLabel(num(e.rest) || 180);
   const val = item && $('.item-val', item);
   const t = topSet(e.sets);
-  if (val) val.textContent = t && num(t.weight) ? fmt(num(t.weight)) + ' kg' : '';
+  if (val) val.textContent = t && num(t.weight) ? (useLb() ? fmtPlate(t.weight) : fmt(num(t.weight))) + ' ' + wUnit() : '';
 }
 function addExercise(date, name) {
   name = titleCase(name); if (!name) return null;
@@ -2642,26 +2716,38 @@ function renderProgress() {
   const seg = `<div class="seg" id="periodSeg"><span class="seg-ind" style="width:calc((100% - 20px)/4);transform:translateX(calc(${pi} * (100% + 4px)))"></span>
     ${keys.map(k => `<button class="${k === P ? 'on' : ''}" data-act="period" data-p="${k}">${PERIODS[k]}</button>`).join('')}</div>`;
 
-  /* Bodyweight */
-  const bw = sortByDate(S.bodyweight), avg = avg7(bw), bd = delta(avg, P), lastW = bw[bw.length - 1];
+  /* Bodyweight. Stored in kg. Ali sees pounds, and height in feet and inches. */
+  const bw = sortByDate(S.bodyweight), avg = avg7(bw);
+  const viewAvg = shownSeries(avg, 'body'), viewBw = shownSeries(bw, 'body');
+  const bd = delta(useLb() ? viewAvg : avg, P), lastW = bw[bw.length - 1];
+  const bwTxt = v => useLb() ? fmt(bodyLb(v), 1) : fmt(v);
+  const ht = num(S.heightCm);
+  const htIn = ht ? heightInches(ht) : 0;
+  const htForm = useLb()
+    ? `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`
+    : `<form class="inline-add" data-form="height" autocomplete="off"><input class="field" name="cm" inputmode="decimal" placeholder="Height, cm" aria-label="Height in centimetres" value="${ht ? (ht % 1 ? fmt(ht, 1) : String(Math.round(ht))) : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
   const bwCard = `<div class="card${isOpen('card-bw')}" data-card="card-bw">
     <div class="card-head" data-act="toggle"><div><div class="card-kicker">Bodyweight · 7-day average</div>
-      <div class="card-big">${bd ? fmt(bd.cur.value) + '<small>kg</small>' : '<span class="faint">—</span>'}</div>
-      <div class="item-sub" style="margin-top:2px">${lastW ? (lastW.date === today() ? 'Today ' : 'Last weigh-in ') + fmt(lastW.value) + ' kg' + (lastW.date === today() ? '' : ', ' + shortDate(lastW.date)) + (bd && bd.ref ? ' · avg was ' + fmt(bd.ref.value) + ' on ' + shortDate(bd.ref.date) : '') : 'Log your first weigh-in'}</div></div>
-      <div class="head-right">${bd ? deltaChip(bd, 'kg', { neutral: true }) : ''}${I.chev}</div></div>
+      <div class="card-big">${bd ? (useLb() ? fmt(bd.cur.value, 1) : fmt(bd.cur.value)) + '<small>' + wUnit() + '</small>' : '<span class="faint">—</span>'}</div>
+      <div class="item-sub" style="margin-top:2px">${lastW ? (lastW.date === today() ? 'Today ' : 'Last weigh-in ') + bwTxt(lastW.value) + ' ' + wUnit() + (lastW.date === today() ? '' : ', ' + shortDate(lastW.date)) + (bd && bd.ref ? ' · avg was ' + (useLb() ? fmt(bd.ref.value, 1) : fmt(bd.ref.value)) + ' on ' + shortDate(bd.ref.date) : '') : 'Log your first weigh-in'}${ht ? ' · Height ' + heightLabel(ht) : ''}</div></div>
+      <div class="head-right">${bd ? deltaChip(bd, wUnit(), { neutral: true }) : ''}${I.chev}</div></div>
     <div class="expand"><div class="expand-in"><div class="expand-body">
       <div class="hint">${I.scale}<span>Weigh every morning after the toilet, before food. Progress goes off the weekly average, not single days.</span></div>
-      ${bw.length ? chartSVG(avg, 'kg avg', bw) : ''}
-      <form class="inline-add" data-form="bw" autocomplete="off"><input class="field" name="v" inputmode="decimal" placeholder="Today's weight, kg"><button class="pill pill-gold" type="submit">Log</button></form>
-      ${bw.length ? `<div class="history" style="margin-top:12px">${bw.slice().reverse().slice(0, 30).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${fmt(e.value)} kg</span><button class="del" data-act="del-bw" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
+      ${bw.length ? chartSVG(useLb() ? viewAvg : avg, wUnit() + ' avg', useLb() ? viewBw : bw) : ''}
+      <form class="inline-add" data-form="bw" autocomplete="off"><input class="field" name="v" inputmode="decimal" placeholder="Today's weight, ${wUnit()}"><button class="pill pill-gold" type="submit">Log</button></form>
+      ${htForm}
+      ${bw.length ? `<div class="history" style="margin-top:12px">${bw.slice().reverse().slice(0, 30).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${bwTxt(e.value)} ${wUnit()}</span><button class="del" data-act="del-bw" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
     </div></div></div></div>`;
 
   /* Strength (automatic from gym log) */
-  const lifts = liftSeries().map(l => Object.assign(l, { d: delta(l.points, P) })).filter(l => l.d && l.d.cur.value > 0);
+  const lifts = liftSeries().map(l => {
+    const points = useLb() ? shownSeries(l.points, 'plate') : l.points;
+    return Object.assign({}, l, { points, d: delta(points, P) });
+  }).filter(l => l.d && l.d.cur.value > 0);
   const ranked = lifts.filter(l => l.d.ref).sort((a, b) => (b.d.diff - a.d.diff) || (b.d.repsDiff - a.d.repsDiff));
   const star = ranked.find(l => l.d.diff > 0 || (l.d.diff === 0 && l.d.repsDiff > 0));
   const improved = ranked.filter(l => l.d.diff > 0 || (l.d.diff === 0 && l.d.repsDiff > 0)).length;
-  const starText = star ? (star.d.diff > 0 ? `${esc(star.name)} ${signed(round1(star.d.diff))} kg ${periodPhrase(P)}` : `${esc(star.name)} +${star.d.repsDiff} reps ${periodPhrase(P)}`) : '';
+  const starText = star ? (star.d.diff > 0 ? `${esc(star.name)} ${signed(round1(star.d.diff))} ${wUnit()} ${periodPhrase(P)}` : `${esc(star.name)} +${star.d.repsDiff} reps ${periodPhrase(P)}`) : '';
   const strCard = `<div class="card${isOpen('card-str')}" data-card="card-str">
     <div class="card-head" data-act="toggle"><div style="min-width:0"><div class="card-kicker">Strength</div>
       <div class="card-big">${lifts.length ? improved + '<small>of ' + ranked.length + ' lifts up</small>' : '<span class="faint">—</span>'}</div>
@@ -2670,7 +2756,7 @@ function renderProgress() {
     <div class="expand"><div class="expand-in">
       ${star ? `<div class="standout">${I.trend}<span><b>${starText}</b></span></div>` : ''}
       <div class="expand-body">${lifts.length ? lifts.sort((a, b) => b.d.cur.date.localeCompare(a.d.cur.date)).map(l => `<div class="lift"><div class="grow"><div class="lift-name">${esc(l.name)}</div>
-        <div class="lift-sub">Top set ${fmt(l.d.cur.value)} kg × ${l.d.cur.reps}, ${shortDate(l.d.cur.date)}</div></div>${sparkSVG(l.points)}${deltaChip(l.d, 'kg', { reps: true })}</div>`).join('')
+        <div class="lift-sub">Top set ${useLb() ? fmt(l.d.cur.value, l.d.cur.value % 1 ? 1 : 0) : fmt(l.d.cur.value)} ${wUnit()} × ${l.d.cur.reps}, ${shortDate(l.d.cur.date)}</div></div>${sparkSVG(l.points)}${deltaChip(l.d, wUnit(), { reps: true })}</div>`).join('')
         : '<div class="empty" style="padding:10px 0 4px">Your lifts appear here automatically once you log workouts in Gym.</div>'}</div>
     </div></div></div>`;
 
@@ -2799,7 +2885,7 @@ views.addEventListener('click', e => {
       if (started) { render(); toast('Workout started, timer running'); break; }
       a.classList.toggle('on', s.done); row.classList.toggle('is-done', s.done);
       if (s.done) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
-      $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = num(s.weight) || '';
+      $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = fieldWeight(s.weight);
       paintPrChip(row, s.pr);
       refreshExerciseHead(item, ex); break;
     }
@@ -2813,7 +2899,7 @@ views.addEventListener('click', e => {
       if (num(prev.reps)) s.reps = num(prev.reps);
       save();
       if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
-      $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = num(s.weight) || '';
+      $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = fieldWeight(s.weight);
       refreshExerciseHead(item, ex); break;
     }
     case 'gym-start': {
@@ -2937,7 +3023,9 @@ views.addEventListener('input', e => {
   } else if (t.dataset.sf) {
     const item = t.closest('[data-ex]'), ex = getWorkout(U.gymDate).exercises.find(x => x.id === item.dataset.ex);
     const row = t.closest('[data-set]');
-    const s = ex.sets.find(x => x.id === row.dataset.set); s[t.dataset.sf] = num(t.value); save();
+    const s = ex.sets.find(x => x.id === row.dataset.set);
+    s[t.dataset.sf] = t.dataset.sf === 'weight' ? readPlate(t.value, s.weight) : num(t.value);
+    save();
     if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
     refreshExerciseHead(item, ex);
   } else if (t.dataset.tf && U.tplEdit) {
@@ -2958,7 +3046,15 @@ views.addEventListener('submit', e => {
     const ex = addExercise(U.gymDate, name); if (!ex.sets.length) { const lt = lastTime(ex.name, U.gymDate), tp = tplFor(ex.name); const n = tp ? Math.max(1, num(tp.sets)) : 1; for (let i = 0; i < n; i++) ex.sets.push({ id: uid(), reps: lt ? num(lt.sets[0].reps) : tp ? num(tp.reps) : '', weight: '', done: false }); }
     U.open.add(ex.id); U.justAdded = ex.id; commit(`[data-ex="${ex.id}"] [data-sf="reps"]`);
   } else if (kind === 'bw') {
-    const v = num(fd.get('v')); if (!v) return; logBodyweight(v); U.open.add('card-bw'); commit(); restartDraw($('[data-card="card-bw"]')); toast('Logged bodyweight ' + fmt(v) + ' kg');
+    const raw = String(fd.get('v') || ''); if (!(num(raw) > 0)) return;
+    const todayBw = (S.bodyweight || []).find(x => x.date === today());
+    const stored = readBody(raw, todayBw && todayBw.value);
+    if (!(stored > 0)) return;
+    logBodyweight(stored); U.open.add('card-bw'); commit(); restartDraw($('[data-card="card-bw"]')); toast('Logged bodyweight ' + (useLb() ? fmt(bodyLb(stored), 1) + ' lb' : fmt(stored) + ' kg'));
+  } else if (kind === 'height') {
+    const next = readHeight(useLb() ? fd.get('ft') : fd.get('cm'), fd.get('in'), S.heightCm);
+    if (!(next > 0)) return;
+    S.heightCm = next; U.open.add('card-bw'); commit(); toast('Height ' + heightLabel(next));
   } else if (kind === 'meas') {
     const v = num(fd.get('v')), t = String(fd.get('t') || ''); if (!v || !t) return; logMeasure(t, v); U.measType = t; commit(); restartDraw($('[data-card="card-meas"]')); toast(`Logged ${t} ${fmt(v)} ${S.measure.unit}`);
   } else if (kind === 'meas-type') {
@@ -2969,8 +3065,9 @@ views.addEventListener('submit', e => {
 });
 
 function logBodyweight(v, date = today()) {
+  const value = useLb() ? Math.round(num(v) * 10000) / 10000 : round1(v);
   const ex = S.bodyweight.find(x => x.date === date);
-  if (ex) ex.value = round1(v); else S.bodyweight.push({ id: uid(), date, value: round1(v) });
+  if (ex) ex.value = value; else S.bodyweight.push({ id: uid(), date, value });
 }
 function ensureMeasType(t) { const hit = S.measure.types.find(x => x.toLowerCase() === t.toLowerCase()); if (hit) return hit; S.measure.types.push(t); return t; }
 function logMeasure(t, v, date = today()) {
@@ -3175,7 +3272,12 @@ function normalise(raw) {
        .replace(/\btic\b|\bticked\b|\btake\b(?= off)/g, 'tick');
   return s.replace(/\s+/g, ' ').trim();
 }
-const toKg = (v, u) => u === 'lb' ? Math.round(v * 0.45359237 * 2) / 2 : v;
+const toKg = (v, u) => {
+  const pounds = u === 'lb' || (!u && useLb());
+  if (!pounds) return v;
+  if (useLb()) return v / LB_PER_KG;
+  return Math.round(v * 0.45359237 * 2) / 2;
+};
 function dice(a, b) {
   a = a.replace(/[^a-z0-9]/g, ''); b = b.replace(/[^a-z0-9]/g, ''); if (!a || !b) return 0; if (a === b) return 1;
   const bg = s => { const m = new Map(); for (let i = 0; i < s.length - 1; i++) { const g = s.substr(i, 2); m.set(g, (m.get(g) || 0) + 1); } return m; };
@@ -3260,17 +3362,20 @@ function interpret(raw) {
     name = known || name || U.lastExercise;
     if (!name) return { fail: 'Which exercise? Try “bench press 3 sets of 8 at 80 kilos”' };
     const ex = addExercise(date, name); let left = p.sets;
-    for (const st of ex.sets) { if (!left) break; if (!loggedSet(st)) { st.reps = p.reps; st.weight = round1(p.w) || ''; st.done = true; left--; } }
-    for (let i = 0; i < left; i++) ex.sets.push({ id: uid(), reps: p.reps, weight: round1(p.w) || '', done: true });
+    const storedW = p.w ? (useLb() ? p.w : round1(p.w)) : '';
+    for (const st of ex.sets) { if (!left) break; if (!loggedSet(st)) { st.reps = p.reps; st.weight = storedW; st.done = true; left--; } }
+    for (let i = 0; i < left; i++) ex.sets.push({ id: uid(), reps: p.reps, weight: storedW, done: true });
     U.gymDate = date; U.open.add(ex.id);
-    return { msg: `${ex.name}: ${p.sets} × ${p.reps}${p.w ? ' at ' + fmt(p.w) + ' kg' : ''}`, tab: 'gym' };
+    return { msg: `${ex.name}: ${p.sets} × ${p.reps}${p.w ? ' at ' + (useLb() ? fmtPlate(p.w) : fmt(p.w)) + ' ' + wUnit() : ''}`, tab: 'gym' };
   }
 
   // Bodyweight
   if ((m = s.match(new RegExp(`\\b(?:body\\s?weight|weighed(?: in)?(?: at)?|i weigh|i'm|i am|my weight(?: is)?|weight(?: is| today| this morning)?|weigh in(?: at)?|weigh-in)\\b\\D*?${NUM}\\s*(kg|lb|stone)?`))) && !/\b(set|reps)\b/.test(s)) {
-    let v = +m[1]; if (m[2] === 'lb') v = v * 0.45359237; if (m[2] === 'stone') v = v * 6.35029318;
+    let v = +m[1];
+    if (m[2] === 'stone') v = v * 6.35029318;
+    else if (m[2] === 'lb' || (!m[2] && useLb())) v = useLb() ? v / LB_PER_KG : v * 0.45359237;
     if (/\b(i'm|i am)\b/.test(m[0]) && !/kg|lb|stone|weigh/.test(s)) { /* "i'm 30" — ignore */ }
-    else if (v > 25 && v < 350) { logBodyweight(v); U.open.add('card-bw'); return { msg: `Logged bodyweight ${fmt(v)} kg`, tab: 'progress' }; }
+    else if (v > 25 && v < 350) { logBodyweight(useLb() ? v : round1(v)); U.open.add('card-bw'); return { msg: `Logged bodyweight ${useLb() ? fmt(bodyLb(v), 1) + ' lb' : fmt(v) + ' kg'}`, tab: 'progress' }; }
   }
 
   // Add exercise
@@ -4304,7 +4409,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v56';
+const APP_BUILD = 'peakfit-v57';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

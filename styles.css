@@ -531,6 +531,7 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .spark path{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .meas-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .inline-add{display:flex;gap:8px;margin-top:12px}
+.ht-ft,.ht-in{max-width:76px;text-align:center;flex:none}
 .inline-add .field{height:40px}
 .inline-add select.field{width:auto;flex:0 0 42%;padding-right:28px;background-image:linear-gradient(45deg,transparent 50%,var(--text-faint) 50%),linear-gradient(135deg,var(--text-faint) 50%,transparent 50%);background-position:calc(100% - 16px) 17px,calc(100% - 11px) 17px;background-size:5px 5px;background-repeat:no-repeat}
 .backup{display:flex;gap:8px;justify-content:center;margin-top:18px}
