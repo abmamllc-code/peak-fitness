@@ -9,6 +9,7 @@ smith      5v7KYld   smith incline bench press                                ex
 fly        7saC5zz   cable decline fly                                        approximate: no pec-deck machine in the free set
 mdip       BRImeP8   Machine Seated Dip                                       exact
 latraise   goJ6ezq   cable lateral raise                                      exact
+dblat      DsgkuIt   dumbbell lateral raise                                   exact
 preacher   b6hQYMb   Machine Preacher Curl                                    exact
 pulldown   LEprlgG   cable lat pulldown full range of motion                  approximate: not labelled wide-grip
 tbar       aaXr7ld   Machine T Bar Row                                        exact
@@ -19,7 +20,7 @@ ohrope     2IxROQ1   cable overhead triceps extension (rope attachment)       ex
 revfly     myfUsKf   Machine Seated Reverse Fly                               exact
 curl       25GPyDY   barbell curl                                             exact
 legpress   9KU9TYF   Machine Horizontal Single-Leg Press                      approximate: single-leg horizontal press, not a bilateral sled
-sldl       rUXfn3R   Machine Back Extension                                   exact type: seated leverage back extension
+sldl       hrVQWvE   Barbell Straight-Leg Deadlift                            exact
 legext     my33uHU   Machine Leg Extension                                    exact
 legcurl    17lJ1kr   Machine Lying Leg Curl                                   approximate: lying leg curl, not the seated machine
 adduct     oHsrypV   Machine Seated Hip Adduction                             exact
