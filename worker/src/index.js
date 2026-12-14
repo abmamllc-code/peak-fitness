@@ -1,11 +1,11 @@
 /**
- * PEAK Fitness sync. Username + PIN for Adnan, Adam and Ismail.
+ * PEAK Fitness sync. Username + PIN for Adnan, Ali and Ismail.
  * Pins come from Worker secrets (ADNAN_PIN, ADAM_PIN, ISMAIL_PIN) and are stored hashed.
  */
 
 const USERS = [
   { id: 'adnan', name: 'Adnan', role: 'athlete', env: 'ADNAN_PIN' },
-  { id: 'adam', name: 'Adam', role: 'athlete', env: 'ADAM_PIN' },
+  { id: 'adam', name: 'Ali', role: 'athlete', env: 'ADAM_PIN' },
   { id: 'ismail', name: 'Ismail', role: 'trainer', env: 'ISMAIL_PIN' },
 ];
 const SESSION_DAYS = 30;
@@ -72,7 +72,10 @@ async function ensureUsers(env) {
     const pin = String(env[spec.env] || '');
     if (!/^\d{4,12}$/.test(pin)) continue;
     const existing = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(spec.id).first();
-    if (existing) continue;
+    if (existing) {
+      await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(spec.name, spec.id).run();
+      continue;
+    }
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await hashPin(pin, salt);
     await env.DB.prepare('INSERT INTO users (id, username, name, role, pin_hash, pin_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
@@ -83,7 +86,8 @@ async function ensureUsers(env) {
 async function login(request, env) {
   await ensureUsers(env);
   const body = await readJson(request);
-  const username = String(body.username || '').trim().toLowerCase();
+  const typed = String(body.username || '').trim().toLowerCase();
+  const username = typed === 'ali' ? 'adam' : typed;
   const pin = String(body.pin || '');
   if (!username || !pin) return json({ error: 'Enter your name and PIN.' }, 400, request, env);
   if (await lockedOut(env, username)) return json({ error: 'Too many tries. Wait 15 minutes.' }, 429, request, env);

@@ -78,13 +78,13 @@ const EX = (name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes,
   ({ name, sets, reps, repText, rest, muscles, pose, how, cues, mistakes, easier, harder, alias: alias || [] });
 const LIB = {
   smith: EX('Incline Smith Machine Press', 2, 8, '8', 180, 'Upper chest, front delts, triceps', 'smith',
-    ['Set the bench to about 30 degrees. Grip the bar just outside the shoulders and pull the shoulder blades down.', 'Lower the bar to the upper chest, then press up until the arms are straight.', 'Breathe in on the way down and out as you press.'],
-    ['Feet flat. Back and head stay on the pad.', 'Elbows about 45 degrees from the body.', 'The Smith bar stays on its rails. You only press and lower.'],
+    ['Bar straight up and down.'],
+    ['Bar straight up and down.'],
     ['Bench too steep, so the shoulders take over.', 'Bouncing the bar off the chest.', 'Lifting the hips to finish the rep.'],
     'A higher seat, or a lighter load.', 'Pause on the chest, or slow the lowering to three seconds.', ['Smith Machine Incline Bench Press', 'Smith Incline Bench Press']),
   fly: EX('Pec Deck', 2, 8, '8', 180, 'Chest', 'fly',
-    ['Sit tall, handles or pads at chest height, elbows softly bent.', 'Open until you feel a stretch across the chest, then bring the handles together.', 'Breathe out as you close, and in as you open.'],
-    ['The bend in the elbows stays the same the whole rep.', 'Squeeze the chest at the front, not the hands.', 'Shoulders stay down.'],
+    ['Back flat on the seat. Elbows soft bent, like a chicken wing.'],
+    ['Back flat on the seat. Elbows soft bent, like a chicken wing.'],
     ['Straightening the arms and turning it into a press.', 'Bouncing at the stretch.', 'Shrugging to move the weight.'],
     'A smaller range, or a lighter pin.', 'A one-second squeeze when the handles meet.', ['Machine Seated Chest Fly', 'Butterfly', 'Pec Deck Machine']),
   mdip: EX('Machine Seated Dip', 2, 8, '8', 180, 'Triceps, chest', 'mdip',
@@ -93,28 +93,28 @@ const LIB = {
     ['Shrugging as you press.', 'Snapping the elbows straight.', 'Letting the handles fly back up.'],
     'A lighter pin, or a smaller range.', 'A pause with the arms straight, or a slower return.', ['Dip Machine', 'Seated Dip Machine', 'Machine Dip']),
   latraise: EX('Cable Lateral Raise', 2, 8, '8', 180, 'Side delts', 'latraise',
-    ['Stand side-on to a low cable, the handle in the outside hand, arm across the body.', 'Raise the arm out to just below shoulder height, then lower slowly.', 'Breathe out as you lift and in as you lower.'],
-    ['Lead with the elbow.', 'The body stays still. Don’t rock.', 'Stop before the shoulder shrugs.'],
+    ['Cable starts at knee height. One arm, wrist wrap, pulling out to the side.'],
+    ['Cable starts at knee height. One arm, wrist wrap, pulling out to the side.'],
     ['Swinging from the hips.', 'Shrugging the shoulder to the ear.', 'Bending the arm more as the set gets hard.'],
     'A lighter pin, or a seated cable raise.', 'A pause at the top.', ['Cable Lateral Raises']),
   dblat: EX('Dumbbell Lateral Raise', 2, 8, '8', 180, 'Side delts', 'dblat',
-    ['Stand tall with a dumbbell in each hand, arms at your sides.', 'Raise the arms out to just below shoulder height, then lower slowly.', 'Breathe out as you lift and in as you lower.'],
-    ['Lead with the elbows.', 'The body stays still. Don’t rock.', 'Stop before the shoulders shrug.'],
+    ['Dumbbells slightly in front of the body.'],
+    ['Dumbbells slightly in front of the body.'],
     ['Swinging the dumbbells up.', 'Shrugging the shoulders to the ears.', 'Bending the arms more as the set gets hard.'],
     'Lighter dumbbells.', 'A pause at the top.', ['Dumbbell Lateral Raises', 'Dumbbell Side Raise']),
   preacher: EX('Machine Seated Preacher Curl', 2, 8, '8', 180, 'Biceps', 'preacher',
-    ['Upper arms on the pad, armpits snug to the top of it.', 'Start with the arms nearly straight and curl until the biceps are short, then lower under control.', 'Breathe out as you curl and in as you lower.'],
-    ['The arms stay on the pad.', 'Don’t swing the body to start the rep.', 'A full stretch at the bottom, without snapping the elbows.'],
+    ['Armpits resting on the pad.'],
+    ['Armpits resting on the pad.'],
     ['Lifting the arms off the pad.', 'Dropping the weight at the bottom.', 'Cutting the range short.'],
     'A lighter pin.', 'A slower lower, or a pause at the bottom.', ['Machine Preacher Curl', 'Preacher Curl', 'Machine Preacher Curls']),
   curl: EX('Standing Bicep Curl', 2, 8, '8', 180, 'Biceps', 'curl',
-    ['Stand tall with a bar or dumbbells, arms straight and palms facing forward.', 'Curl until the biceps are short, keeping the elbows at your sides, then lower under control.', 'Breathe out as you curl and in as you lower.'],
-    ['Elbows stay at your sides.', 'Stand tall. Don’t swing the body.', 'Lower until the arms are straight.'],
+    ['Lean into the working arm, alternating sides.'],
+    ['Lean into the working arm, alternating sides.'],
     ['Swinging the weight up.', 'Letting the elbows drift forward.', 'Cutting the lower short.'],
     'A lighter load.', 'A slower lower.', ['Standing Curl', 'Bicep Curl', 'Barbell Curl']),
   pulldown: EX('Wide Grip Lat Pulldown', 2, 8, '8', 180, 'Lats, biceps', 'pulldown',
-    ['Sit with the thighs anchored. Take a wide grip and start with the arms straight.', 'Pull the bar to the upper chest, driving the elbows down and in, then let it rise until the arms are straight.', 'Breathe out as you pull and in as the bar goes up.'],
-    ['Chest stays tall. Don’t lean back to swing.', 'Think elbows to the hips, not hands to the chest.', 'A slight pause when the bar meets the chest.'],
+    ['Elbows come straight down. Back straight.'],
+    ['Elbows come straight down. Back straight.'],
     ['Yanking with the lower back.', 'Pulling the bar behind the head.', 'Half reps that never straighten the arms.'],
     'A band pulldown, or a lighter pin.', 'A slower return, or a pause at the chest.', ['Lat Pulldown', 'Wide-Grip Lat Pulldown']),
   tbar: EX('T-Bar Row', 2, 8, '8', 180, 'Mid back, lats', 'tbar',
@@ -123,28 +123,28 @@ const LIB = {
     ['Standing up as you pull.', 'Rounding the back.', 'Half reps that never reach the chest.'],
     'A lighter load.', 'A pause at the chest.', ['T Bar Row', 'T-Bar Row with Handle']),
   dsrow: EX('Diverging Seated Row', 2, 8, '8', 180, 'Mid back, lats', 'dsrow',
-    ['Sit tall with your chest against the pad and grab the handles.', 'Row the handles back and slightly apart toward the hips, and squeeze the shoulder blades.', 'Control the weight back. Breathe out as you row and in as it returns.'],
-    ['Sit tall, chest against the pad.', 'Row the handles back and slightly apart toward the hips.', 'Squeeze the shoulder blades, then control the weight back.'],
+    ['Elbows stay up. Never snap them down.'],
+    ['Elbows stay up. Never snap them down.'],
     ['Leaning back off the pad.', 'Pulling the handles straight up instead of back toward the hips.', 'Letting the weight drop instead of controlling it back.'],
     'A lighter load.', 'A slower return.', ['Diverging Row', 'Diverging Seated Machine Row']),
   cablerow: EX('Cable Seated Row', 2, 8, '8', 180, 'Mid back, lats, biceps', 'cablerow',
-    ['Sit tall, knees soft, arms straight in front of you. Shoulders down before you pull.', 'Pull the handle to the lower ribs, squeeze the shoulder blades, then reach forward again.', 'Breathe out as you pull and in as you reach.'],
-    ['The torso stays still. The arms do the work.', 'Don’t shrug as the handle comes in.', 'A full reach at the front of every rep.'],
+    ['One arm. Pull to the side, and stop at the back.'],
+    ['One arm. Pull to the side, and stop at the back.'],
     ['Rocking back and forth to use momentum.', 'Pulling so high it becomes a shrug.', 'Cutting the reach short.'],
     'A lighter pin.', 'A pause at the ribs, or a slower reach.', ['Seated Cable Row', 'Seated Cable Rows']),
   rope: EX('Cable Rope Tricep Extension', 2, 8, '8', 180, 'Triceps', 'rope',
-    ['Clip two ropes to the high cable, one in each hand. Elbows pinned to the ribs.', 'Straighten the arms and let the hands travel apart at the bottom, then return until the forearms are just past parallel.', 'Breathe out as you push down and in as the ropes come back.'],
-    ['Two ropes, not one, so each hand can travel further and the range is longer.', 'Only the elbows move.', 'Squeeze at the bottom with the hands apart.'],
+    ['Tucked to the chest, hinged forward, straight down, elbows locked.'],
+    ['Tucked to the chest, hinged forward, straight down, elbows locked.'],
     ['Using one rope, which shortens the range.', 'Letting the elbows drift forward.', 'Leaning over the cable to use bodyweight.'],
     'A lighter pin.', 'A pause at the bottom with the hands apart.', ['Rope Tricep Extension', 'Triceps Pushdown']),
   ohrope: EX('Cable Rope Overhead Triceps Extension', 2, 8, '8', 180, 'Triceps', 'ohrope',
-    ['Face away from the cable stack. Clip the rope to a low or mid pulley and hold it behind your head.', 'Elbows point up. Extend the arms overhead until they are straight, then control the rope back down behind the head.', 'Breathe out as you extend and in as the rope comes back.'],
-    ['Stay facing away from the stack.', 'Elbows stay pointing up. Only the forearms move.', 'The return is slow. Don’t let the stack pull the elbows down.'],
+    ['Rope over the head, turned away, lunged forward, elbows forward and tucked.'],
+    ['Rope over the head, turned away, lunged forward, elbows forward and tucked.'],
     ['Turning to face the stack.', 'Letting the elbows flare out to the sides.', 'Cutting the stretch short behind the head.'],
     'A lighter pin.', 'A pause with the arms straight overhead.', ['Triceps Overhead Extension with Rope', 'Cable Rope Overhead Tricep Extension']),
   revfly: EX('Machine Seated Single Arm Reverse Fly', 2, 8, '8', 180, 'Rear delts, upper back', 'revfly',
-    ['Sit at the reverse fly, chest on the pad, one arm in front of you.', 'Open the arm out to the side until it is in line with the shoulder, then return slowly. Finish the arm, then do the other.', 'Breathe out as you open and in as the arm comes back.'],
-    ['Lead with the elbow.', 'Don’t shrug.', 'A light squeeze when the arm is out to the side.'],
+    ['Sit sideways. Cross the arm to the opposite handle for a full range.'],
+    ['Sit sideways. Cross the arm to the opposite handle for a full range.'],
     ['Using the lower back to swing.', 'Turning it into a row.', 'Going so heavy the arm never reaches the shoulder.'],
     'Both arms together on a lighter pin.', 'A pause with the arm out to the side.', ['Reverse Fly', 'Rear Delt Fly']),
   legpress: EX('Machine Seated Leg Press', 2, 8, '8', 180, 'Quads, glutes', 'legpress',
@@ -407,12 +407,26 @@ function bootProfiles() {
       profiles: {
         adnan: profileShell('adnan', 'Adnan', 'athlete', theme, adnan),
         adam: profileShell('adam', 'Adam', 'athlete', 'dark', blank()),
+        ali: profileShell('ali', 'Ali', 'athlete', 'dark', blank()),
         ismail: profileShell('ismail', 'Ismail', 'trainer', 'dark'),
       },
     };
     dirty = true;
   }
   if (!STORE.profiles.adam) { STORE.profiles.adam = profileShell('adam', 'Adam', 'athlete', 'dark', blank()); dirty = true; }
+  if (!STORE.archive || !STORE.archive.adam) {
+    STORE.archive = STORE.archive || {};
+    STORE.archive.adam = JSON.parse(JSON.stringify(STORE.profiles.adam));
+    dirty = true;
+  }
+  if (STORE.profiles.adam) STORE.profiles.adam.hidden = true;
+  if (!STORE.profiles.ali) {
+    const theme = (STORE.profiles.adam && STORE.profiles.adam.theme) || 'dark';
+    STORE.profiles.ali = profileShell('ali', 'Ali', 'athlete', theme, blank());
+    dirty = true;
+  }
+  if (STORE.profiles.ali) STORE.profiles.ali.name = 'Ali';
+  if (STORE.activeId === 'adam') { STORE.activeId = 'ali'; dirty = true; }
   if (!STORE.profiles.ismail) { STORE.profiles.ismail = profileShell('ismail', 'Ismail', 'trainer', 'dark'); dirty = true; }
   if (STORE.profiles.ismail && STORE.profiles.ismail.role !== 'trainer') { STORE.profiles.ismail.role = 'trainer'; dirty = true; }
   if (STORE.profiles.ismail && STORE.profiles.ismail.data) { delete STORE.profiles.ismail.data; dirty = true; }
@@ -423,22 +437,38 @@ function bootProfiles() {
     STORE.picked = false;
     dirty = true;
   }
-  ['adnan', 'adam'].forEach(id => {
+  ['adnan', 'ali'].forEach(id => {
     const p = STORE.profiles[id];
-    if (!p || !p.data) return;
-    const next = normalizeAthlete(p.data);
+    if (!p || !p.data || p.hidden) return;
+    let next = normalizeAthlete(p.data);
+    if (id === 'ali') next = overlayAliProgramme(next);
     const oldGym = JSON.stringify((p.data.gym && p.data.gym.templates) || {});
     const newGym = JSON.stringify(next.gym.templates || {});
-    if (oldGym !== newGym) { p.data = next; dirty = true; }
+    const oldPlan = JSON.stringify(p.data.plan || []);
+    const newPlan = JSON.stringify(next.plan || []);
+    if (oldGym !== newGym || (id === 'ali' && oldPlan !== newPlan)) { p.data = next; dirty = true; }
   });
   ACTIVE = STORE.picked && STORE.activeId ? STORE.activeId : null;
   if (dirty) persistStore();
 }
+function overlayAliProgramme(data) {
+  const src = STORE.profiles.adnan && STORE.profiles.adnan.data;
+  if (!data || !src) return data;
+  if (src.gym && src.gym.templates) {
+    data.gym = data.gym || {};
+    data.gym.templates = JSON.parse(JSON.stringify(src.gym.templates));
+  }
+  if (Array.isArray(src.plan)) data.plan = JSON.parse(JSON.stringify(src.plan));
+  if (src.targets) data.targets = JSON.parse(JSON.stringify(src.targets));
+  return data;
+}
 function load() {
   bootProfiles();
   const p = ACTIVE && STORE.profiles[ACTIVE];
-  if (!p || p.role !== 'athlete') return blank();
-  return normalizeAthlete(p.data || {});
+  if (!p || p.role !== 'athlete' || p.hidden) return blank();
+  let data = normalizeAthlete(p.data || {});
+  if (ACTIVE === 'ali') data = overlayAliProgramme(data);
+  return data;
 }
 let S = load();
 function save() {
@@ -1249,6 +1279,11 @@ const SHOP = {
   week: [['bananas', 'Bananas', '14–15'], ['grapes', 'Grapes', '~1.1kg'], ['yogurt', 'Greek yogurt, full-fat', '2 × 1kg'], ['eggs', 'Eggs', '15 tray'], ['potatoes', 'Potatoes', '6kg']],
 };
 const SHOP_STORES = [{ id: 'haris', name: 'Haris & Co' }, { id: 'morrisons', name: 'Morrisons' }, { id: 'veg', name: 'Veg market' }];
+const ALI_STORES = [
+  { id: 'elsayed', name: 'El-Sayed Meat Market' },
+  { id: 'hashems', name: 'Hashem’s' },
+  { id: 'papaya', name: 'Papaya Food Market' },
+];
 const SHOP_AT = {
   chicken: ['haris', 'morrisons'], mince: ['haris', 'morrisons'],
   berries: ['morrisons'],
@@ -1258,11 +1293,30 @@ const SHOP_AT = {
   bananas: ['veg', 'morrisons'], grapes: ['veg', 'morrisons'],
   yogurt: ['morrisons'], eggs: ['morrisons', 'veg'], potatoes: ['veg', 'morrisons'],
 };
+const SHOP_AT_ALI = {
+  chicken: ['elsayed', 'hashems'], mince: ['elsayed', 'hashems'],
+  berries: ['hashems', 'papaya'],
+  rice: ['hashems', 'papaya'], dates: ['hashems', 'papaya'],
+  honey: ['hashems', 'papaya'], oil: ['hashems', 'papaya'],
+  seasoning: ['hashems', 'papaya'], soy: ['hashems', 'papaya'], butter: ['hashems', 'papaya'],
+  bananas: ['papaya'], grapes: ['papaya'],
+  yogurt: ['hashems', 'papaya'], eggs: ['hashems', 'papaya'], potatoes: ['papaya'],
+};
 const SHOP_WHERE = [
   '<b>Haris & Co</b> for halal chicken and mince, and for bulk rice, dates and cupboard staples.',
   '<b>Morrisons</b> for frozen berries, Greek yogurt, soy sauce, honey, butter and eggs.',
   '<b>Veg market</b> for bananas, grapes and potatoes — usually cheaper than the supermarket.',
 ];
+const SHOP_WHERE_ALI = [
+  '<b>El-Sayed Meat Market</b>, 26018 Ford Rd, Dearborn Heights, MI 48127, for halal chicken and mince.',
+  '<b>Hashem’s Roastery & Meat Market</b>, 26509 Ford Rd, Dearborn Heights, MI 48127, for halal meat and the cupboard shop.',
+  '<b>Papaya Food Market</b>, 25633 W Warren Ave, Dearborn Heights, MI 48127, for fruit, potatoes and groceries.',
+  'No prices are listed. UK prices are not used.',
+];
+function forAli() { return ACTIVE === 'ali'; }
+function shopStoreList() { return forAli() ? ALI_STORES : SHOP_STORES; }
+function shopAtMap() { return forAli() ? SHOP_AT_ALI : SHOP_AT; }
+function shopWhereList() { return forAli() ? SHOP_WHERE_ALI : SHOP_WHERE; }
 const SHOP_PREP = ['Portion the meat for the month and freeze it: 200g chicken, 150g mince.', 'Defrost the mince (and the chicken) in the fridge before you cook.', 'Keep potatoes in a cool, dark cupboard away from onions.', 'Rice goes in the rice cooker. Cool it within an hour: 1 box in the fridge, freeze the rest. Cooked rice shouldn’t sit in the fridge more than a day.'];
 const SHOP_DO = {
   chicken: ['A 1kg pack is five 200g portions. One cook is 800g, four portions.', 'From the pack, bag 800g for the cook you are doing now, or for the next cook.', 'Bag the leftover 200g on its own, raw, and freeze it. Four of those leftover bags are another cook.', 'The night before a cook, move one 800g bag into the fridge. Don’t cook it from frozen.'],
@@ -1296,7 +1350,7 @@ function shopCount(list) {
   const ids = list === 'month' ? monthItems().map(i => i[0]) : list === 'week' ? SHOP.week.map(i => i[0]) : S.shop.extras.map(x => x.id);
   return { got: ids.filter(id => isGot(list, id)).length, n: ids.length };
 }
-function shopStores(id) { return (SHOP_AT[id] || []).map(k => SHOP_STORES.find(s => s.id === k)).filter(Boolean); }
+function shopStores(id) { return (shopAtMap()[id] || []).map(k => shopStoreList().find(s => s.id === k)).filter(Boolean); }
 function shopRow(list, id, name, qty, del) {
   const tags = shopStores(id);
   const at = tags.length ? `<div class="shop-at">${tags.map(s => `<span>${esc(s.name)}</span>`).join('')}</div>` : '';
@@ -1315,7 +1369,7 @@ function renderShop() {
   shopSync();
   if (!U.shopShown) { U.open.add('shop-month'); U.open.add('shop-week'); U.shopShown = true; }
   const filt = U.shopFilter || 'all';
-  const shown = id => filt === 'all' || (SHOP_AT[id] || []).includes(filt);
+  const shown = id => filt === 'all' || (shopAtMap()[id] || []).includes(filt);
   const m = shopCount('month'), w = shopCount('week'), x = shopCount('extras');
   const all = m.got + w.got + x.got, total = m.n + w.n + x.n;
   const card = (id, kicker, count, sub, body) => `<div class="card${isOpen(id)}" data-card="${id}">
@@ -1335,7 +1389,7 @@ function renderShop() {
     <form class="inline-add" data-form="shop-add" autocomplete="off" style="margin-top:${S.shop.extras.length ? 12 : 0}px"><input class="field" name="v" placeholder="Add an item, e.g. oats"><button class="pill pill-gold" type="submit">Add</button></form>`;
   const tips = (id, kicker, sub, list) => `<div class="card card-sm${isOpen(id)}" data-card="${id}"><div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">${kicker}</div>${sub ? `<div class="item-sub">${sub}</div>` : ''}</div><div class="head-right">${I.chev}</div></div>
     <div class="expand"><div class="expand-in"><div class="expand-body"><ul class="tips">${list.map(t => `<li>${t}</li>`).join('')}</ul></div></div></div></div>`;
-  const filtBar = `<div class="shop-filt" role="tablist" aria-label="Filter by store">${[{ id: 'all', name: 'All' }, ...SHOP_STORES].map(s =>
+  const filtBar = `<div class="shop-filt" role="tablist" aria-label="Filter by store">${[{ id: 'all', name: 'All' }, ...shopStoreList()].map(s =>
     `<button class="chip${filt === s.id ? ' on' : ''}" data-act="shop-filter" data-store="${s.id}">${esc(s.name)}</button>`).join('')}</div>`;
   $('#view-shop').innerHTML = `
     <div class="panel shop-sum"><div class="grow"><div class="card-kicker">30 days · Lean bulk, phase 1</div>
@@ -1345,7 +1399,7 @@ function renderShop() {
     ${monthVis.length ? card('shop-month', 'Big monthly shop', cnt(m), 'Meat, frozen and cupboard', monthBody) : ''}
     ${weekVis.length ? card('shop-week', 'Weekly fresh top-up', cnt(w), 'Every week ×4, buy fresh so nothing goes off', weekBody) : ''}
     ${filt === 'all' ? card('shop-extras', 'Your extras', x.n ? cnt(x) : '<span class="faint">—</span>', x.n ? 'Things you’ve added' : 'Add anything else you need', extraBody) : ''}
-    ${tips('shop-where', 'Where to shop', '', SHOP_WHERE)}
+    ${tips('shop-where', 'Where to shop', '', shopWhereList())}
     ${tips('shop-prep', 'Prep tips', 'Freezing, defrosting, batch cooking', SHOP_PREP)}`;
 }
 function refreshShopCounts() {
@@ -3534,7 +3588,7 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', parkGym);
 function profileInitials(name) {
   if (name === 'Adnan') return 'Ad';
-  if (name === 'Adam') return 'Am';
+  if (name === 'Ali') return 'Al';
   if (name === 'Ismail') return 'Is';
   return String(name || '?').slice(0, 2);
 }
@@ -3550,7 +3604,7 @@ function paintProfile() {
 }
 function showWho(opts) {
   const root = $('#who'); if (!root) return;
-  $('#whoCards').innerHTML = ['adnan', 'adam'].map(id => {
+  $('#whoCards').innerHTML = ['adnan', 'ali'].map(id => {
     const p = STORE.profiles[id];
     return `<button type="button" class="who-card" data-profile="${id}"><span class="who-av">${profileInitials(p.name)}</span><span class="who-copy"><b>${esc(p.name)}</b></span></button>`;
   }).join('');
@@ -3587,6 +3641,7 @@ function chooseProfile(id) {
   document.body.classList.remove('is-trainer');
   const panel = $('#trainer'); if (panel) panel.hidden = true;
   S = normalizeAthlete(next.data || {});
+  if (id === 'ali') S = overlayAliProgramme(S);
   next.data = S;
   persistStore();
   paintProfile();
@@ -3662,7 +3717,8 @@ async function enterAccount(user) {
     renderTrainer();
     return;
   }
-  if (STORE.profiles[user.id]) chooseProfile(user.id);
+  const localId = user.id === 'adam' ? 'ali' : user.id;
+  if (STORE.profiles[localId] && !STORE.profiles[localId].hidden) chooseProfile(localId);
   await reconcile();
 }
 async function reconcile() {
@@ -4244,7 +4300,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v52';
+const APP_BUILD = 'peakfit-v53';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
