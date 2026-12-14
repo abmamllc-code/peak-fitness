@@ -297,7 +297,7 @@ function blank() {
     workouts: {},                       // { 'YYYY-MM-DD': { exercises: [ {id,name,sets:[{id,reps,weight}]} ] } }
     saved: [],                          // earlier sessions kept when a second workout starts the same day
     bodyweight: [],                     // [ {id,date,value} ] (kg)
-    heightCm: null,                     // centimetres; Ali's screen shows feet and inches
+    heightCm: null,                     // centimetres; both profiles show feet and inches
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
   };
@@ -1361,20 +1361,10 @@ function readBody(raw, stored) {
 function heightInches(cm) { return Math.round(num(cm) / CM_PER_IN); }
 function heightLabel(cm) {
   if (!(num(cm) > 0)) return '';
-  if (!useLb()) {
-    const n = num(cm);
-    return (n % 1 ? fmt(n, 1) : String(Math.round(n))) + ' cm';
-  }
   const inches = heightInches(cm);
   return Math.floor(inches / 12) + "'" + (inches % 12) + '"';
 }
 function readHeight(ft, inch, stored) {
-  if (!useLb()) {
-    const cm = round1(num(ft));
-    if (!(cm > 0)) return null;
-    if (num(stored) > 0 && round1(num(stored)) === cm) return num(stored);
-    return cm;
-  }
   const inches = Math.round(num(ft) * 12 + num(inch));
   if (!(inches > 0)) return null;
   if (num(stored) > 0 && heightInches(stored) === inches) return num(stored);
@@ -2716,16 +2706,14 @@ function renderProgress() {
   const seg = `<div class="seg" id="periodSeg"><span class="seg-ind" style="width:calc((100% - 20px)/4);transform:translateX(calc(${pi} * (100% + 4px)))"></span>
     ${keys.map(k => `<button class="${k === P ? 'on' : ''}" data-act="period" data-p="${k}">${PERIODS[k]}</button>`).join('')}</div>`;
 
-  /* Bodyweight. Stored in kg. Ali sees pounds, and height in feet and inches. */
+  /* Bodyweight stays in kg for Adnan and lb for Ali. Height is feet and inches for both, stored as cm. */
   const bw = sortByDate(S.bodyweight), avg = avg7(bw);
   const viewAvg = shownSeries(avg, 'body'), viewBw = shownSeries(bw, 'body');
   const bd = delta(useLb() ? viewAvg : avg, P), lastW = bw[bw.length - 1];
   const bwTxt = v => useLb() ? fmt(bodyLb(v), 1) : fmt(v);
   const ht = num(S.heightCm);
   const htIn = ht ? heightInches(ht) : 0;
-  const htForm = useLb()
-    ? `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`
-    : `<form class="inline-add" data-form="height" autocomplete="off"><input class="field" name="cm" inputmode="decimal" placeholder="Height, cm" aria-label="Height in centimetres" value="${ht ? (ht % 1 ? fmt(ht, 1) : String(Math.round(ht))) : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
+  const htForm = `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
   const bwCard = `<div class="card${isOpen('card-bw')}" data-card="card-bw">
     <div class="card-head" data-act="toggle"><div><div class="card-kicker">Bodyweight · 7-day average</div>
       <div class="card-big">${bd ? (useLb() ? fmt(bd.cur.value, 1) : fmt(bd.cur.value)) + '<small>' + wUnit() + '</small>' : '<span class="faint">—</span>'}</div>
@@ -3052,7 +3040,7 @@ views.addEventListener('submit', e => {
     if (!(stored > 0)) return;
     logBodyweight(stored); U.open.add('card-bw'); commit(); restartDraw($('[data-card="card-bw"]')); toast('Logged bodyweight ' + (useLb() ? fmt(bodyLb(stored), 1) + ' lb' : fmt(stored) + ' kg'));
   } else if (kind === 'height') {
-    const next = readHeight(useLb() ? fd.get('ft') : fd.get('cm'), fd.get('in'), S.heightCm);
+    const next = readHeight(fd.get('ft'), fd.get('in'), S.heightCm);
     if (!(next > 0)) return;
     S.heightCm = next; U.open.add('card-bw'); commit(); toast('Height ' + heightLabel(next));
   } else if (kind === 'meas') {
@@ -4409,7 +4397,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v57';
+const APP_BUILD = 'peakfit-v58';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
