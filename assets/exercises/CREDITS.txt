@@ -22,7 +22,7 @@ curl       BU15nH4   dumbbell alternate biceps curl                           cl
 legpress   9KU9TYF   Machine Horizontal Single-Leg Press                      approximate: single-leg horizontal press, not a bilateral sled
 sldl       hrVQWvE   Barbell Straight-Leg Deadlift                            exact
 legext     my33uHU   Machine Leg Extension                                    exact
-legcurl    17lJ1kr   Machine Lying Leg Curl                                   approximate: lying leg curl, not the seated machine
+legcurl    Zg3XY7P   Machine Seated Leg Curl                                  exact: seated upright, pad on the lower legs, heels curl under the seat. Replaces 17lJ1kr (lying).
 adduct     oHsrypV   Machine Seated Hip Adduction                             exact
 calf       7B4F5nZ   Machine Calf Press                                       exact
 abcrunch   eXFXCY0   Machine Seated Crunch                                    exact
