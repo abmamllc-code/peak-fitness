@@ -1516,7 +1516,8 @@ const EX_PHOTOS = new Set(['smith', 'fly', 'mdip', 'latraise', 'dblat', 'preache
 function exercisePhoto(key, title) {
   if (!EX_PHOTOS.has(key)) return '';
   const alt = esc(title);
-  return `<figure class="ex-photo"><img class="ex-move" src="assets/exercises/${key}.webp" alt="${alt}" width="180" height="180" loading="lazy"><img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="180" height="180" loading="lazy"></figure>`;
+  const note = key === 'revfly' ? '<p class="ex-note">vice versa for other side.</p>' : '';
+  return `<figure class="ex-photo"><img class="ex-move" src="assets/exercises/${key}.webp" alt="${alt}" width="180" height="180" loading="lazy"><img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="180" height="180" loading="lazy"></figure>${note}`;
 }
 function guideOrder(w) {
   return (w.exercises || []).map((_, i) => ({ phase: 'work', i }));
@@ -4397,7 +4398,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v60';
+const APP_BUILD = 'peakfit-v61';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

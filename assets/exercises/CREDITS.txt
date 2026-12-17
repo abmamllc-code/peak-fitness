@@ -17,7 +17,7 @@ dsrow      7I6LNUG   Machine Seated Row                                       cl
 cablerow   vpp9Ku2   Cable Seated Single-Arm Alternate Row                    closest: one-arm seated cable row. The pull comes forward to the hip, not out to the side
 rope       dU605di   cable pushdown (with rope attachment)                    closest: standing rope pushdown, upright, not hinged forward
 ohrope     2IxROQ1   cable overhead triceps extension (rope attachment)       closest: standing rope overhead extension, not a deep forward lunge
-revfly     myfUsKf   Machine Seated Reverse Fly                               closest: two-arm machine reverse fly facing the stack, not sitting sideways on one arm
+revfly     side      Lever Side Seated Single Arm Rear Delt Fly               approved: seated sideways, one arm reaches across to the far handle. Replaces myfUsKf.
 curl       BU15nH4   dumbbell alternate biceps curl                           closest: alternating dumbbells, no lean into the working arm
 legpress   9KU9TYF   Machine Horizontal Single-Leg Press                      approximate: single-leg horizontal press, not a bilateral sled
 sldl       hrVQWvE   Barbell Straight-Leg Deadlift                            exact
