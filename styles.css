@@ -694,7 +694,7 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .wipe{position:absolute;inset:0;overflow:hidden;background:#000;touch-action:none;user-select:none}
 .wipe-hold{position:absolute;inset:0;overflow:hidden;background:#000}
 .wipe-hold.wipe-b,.wipe-hold.wipe-new{z-index:1}
-.wipe-frame.is-cover{width:100%;height:100%;object-fit:contain;object-position:center;display:block;background:#000}
+.wipe-frame.is-cover{width:100%;height:100%;object-fit:cover;display:block}
 .wipe-frame.is-framed{position:absolute;left:0;top:0;max-width:none;object-fit:fill}
 .wipe-empty{background:#000}
 .photo-unreadable{margin:0;padding:24px;color:#fff;font-size:18px;font-weight:800;line-height:1.35;text-align:center}
@@ -703,10 +703,10 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .wipe-line{position:absolute;top:0;bottom:0;z-index:3;width:3px;margin-left:-1.5px;background:#0066FF;box-shadow:0 0 0 1px #fff;pointer-events:none}
 .wipe-line::after{content:"";position:absolute;left:50%;top:50%;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:99px;border:3px solid #0066FF;background:#000;box-shadow:0 0 0 1px #fff}
 .wipe-hud,.wipe-foot,.wipe-side{position:absolute;z-index:4;pointer-events:none}
-.wipe-hud{top:0;left:0;right:0;padding:calc(var(--sat) + 6px) 16px 10px;background:linear-gradient(rgba(0,0,0,.72),transparent)}
+.wipe-hud{top:0;left:0;right:0;padding:calc(var(--sat) + 6px) 12px 0}
 .wipe-close{pointer-events:auto;min-height:44px;padding:0;color:#0066FF;font-size:16px;font-weight:800;text-shadow:0 1px 6px #000}
 .wipe-date{margin:0;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#0066FF;text-shadow:0 1px 6px #000}
-.wipe-pose{margin:2px 0 0;max-width:100%;font-size:18px;font-weight:800;letter-spacing:-.03em;line-height:1.2;color:#fff;text-shadow:0 1px 8px #000;overflow:visible;white-space:normal}
+.wipe-pose{margin:2px 0 0;font-size:18px;font-weight:800;letter-spacing:-.03em;color:#fff;text-shadow:0 1px 8px #000}
 .wipe-side{top:calc(var(--sat) + 86px);font-size:13px;font-weight:800;color:#fff;text-shadow:0 1px 6px #000}
 .wipe-side.left{left:12px}
 .wipe-side.right{right:12px}
