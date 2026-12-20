@@ -1930,11 +1930,24 @@ function photoStore(mode, run) {
     tx.onerror = () => { db.close(); reject(tx.error); };
   }));
 }
-function photoOwner(row) {
+function photoIdOwner(row) {
   const prefix = String(row && row.id || '').split('|')[0];
   if (prefix === 'adnan' || prefix === 'ali' || prefix === 'adam') return prefix;
+  return '';
+}
+function photoProfileOwner(row) {
   if (row && (row.profile === 'adnan' || row.profile === 'ali' || row.profile === 'adam')) return row.profile;
   return '';
+}
+function photoOwner(row) {
+  const profile = photoProfileOwner(row);
+  if (profile) return profile;
+  return photoIdOwner(row);
+}
+function photoDisagrees(row) {
+  const id = photoIdOwner(row);
+  const profile = photoProfileOwner(row);
+  return !!(id && profile && id !== profile);
 }
 function photoBelongs(row, profile) {
   const owner = photoOwner(row);
@@ -1950,26 +1963,6 @@ function photoAll(profile) {
     tx.oncomplete = () => { db.close(); resolve(rows.filter(row => photoBelongs(row, profile))); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   }));
-}
-async function repairPhotoOwners() {
-  const rows = await photoDb().then(db => new Promise((resolve, reject) => {
-    const tx = db.transaction('shots', 'readonly');
-    const req = tx.objectStore('shots').getAll();
-    let found = [];
-    req.onsuccess = () => { found = req.result || []; };
-    tx.oncomplete = () => { db.close(); resolve(found); };
-    tx.onerror = () => { db.close(); reject(tx.error); };
-  }));
-  const unknown = [];
-  for (const row of rows) {
-    const owner = photoOwner(row);
-    if (!owner) { unknown.push(row && row.id); continue; }
-    if (owner === 'adam') continue;
-    if (row.profile === owner) continue;
-    if (owner !== 'adnan' && owner !== 'ali') continue;
-    await photoPut(Object.assign({}, row, { profile: owner }));
-  }
-  if (unknown.length) console.warn('PEAK photos with no clear owner, left as they are', unknown);
 }
 function photoPut(row) { return photoStore('readwrite', st => { st.put(row); }); }
 function photoDelete(id) { return photoStore('readwrite', st => { st.delete(id); }); }
@@ -1990,7 +1983,7 @@ function groupPhotos(rows) {
     const slot = r.slot || 'photo';
     const key = week.shots[slot] && week.shots[slot].id !== r.id ? slot + '::' + r.id : slot;
     if (week.shots[key] && week.shots[key].id === r.id) return;
-    week.shots[key] = { url: URL.createObjectURL(r.blob), blob: r.blob, id: r.id, slot };
+    week.shots[key] = { url: URL.createObjectURL(r.blob), blob: r.blob, id: r.id, slot, profile: r.profile };
   });
   return Array.from(map.values()).sort((a, b) => a.week < b.week ? 1 : -1);
 }
@@ -2056,7 +2049,6 @@ async function refreshPhotos() {
   const gen = photoGen;
   photoLoading = true;
   try {
-    await repairPhotoOwners().catch(() => {});
     const rows = await photoAll(token);
     const frames = await frameAll().catch(() => []);
     if (ACTIVE === token && gen === photoGen) {
@@ -2252,7 +2244,19 @@ function paintList() {
     ${rest}
     ${earlier.length ? `<p class="photo-h">Earlier updates</p><p class="photo-note">Saved on their original date. Left as they were.</p>${oldRows}` : ''}
     ${missedBlock}
+    ${photoOwnerNote()}
     <p class="photo-note">Saved on this phone only. Not sent to sync.</p>`;
+}
+function photoOwnerNote() {
+  const notes = [];
+  (PHOTO_CACHE.weeks || []).forEach(w => Object.keys(w.shots || {}).forEach(key => {
+    const shot = w.shots[key];
+    if (!shot || !photoDisagrees(shot)) return;
+    const shown = photoOwner(shot) === 'adam' ? 'Ali' : photoOwner(shot) === 'ali' ? 'Ali' : 'Adnan';
+    notes.push('Shown for ' + shown + ' because the saved profile is ' + shown + '. The photo id says ' + (photoIdOwner(shot) === 'ali' ? 'Ali' : photoIdOwner(shot) === 'adam' ? 'Adam' : 'Adnan') + '. The stored photo was not changed.');
+  }));
+  if (!notes.length) return '';
+  return notes.map(note => `<p class="photo-note">${esc(note)}</p>`).join('');
 }
 const BODY_TARGET = 0.78;
 let poseTask = null;
