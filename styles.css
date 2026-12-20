@@ -125,6 +125,10 @@ h1,h2,h3{font-weight:700;letter-spacing:-.02em;margin:0}
 .td-ranges button{min-height:44px;border-radius:999px;background:var(--bg-elev);border:1px solid var(--line);color:var(--text-muted);font-weight:800}
 .td-ranges button.on{background:#0066FF;border-color:#0066FF;color:#fff}
 .td-h{margin:8px 0 0;font-size:12px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--text-faint)}
+.td-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}
+.td-photos figure{margin:0}
+.td-photos img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:#111}
+.td-photos figcaption{margin-top:4px;color:var(--text-muted);font-size:13px;font-weight:700}
 .td-hold{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;padding:8px 0;border-top:1px solid var(--line);text-align:left;color:inherit}
 .td-hold.on{color:#0066FF}
 .td-hold b{display:block;font-size:16px;font-weight:800}
