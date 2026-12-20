@@ -1876,6 +1876,7 @@ const POSES = [
   { id: 'right', line: 'Right side' },
   { id: 'left', line: 'Left side' },
   { id: 'back', line: 'Back' },
+  { id: 'legs', line: 'Legs' },
 ];
 const OLD_POSES = [
   { id: 'front', line: 'Front relaxed' },
@@ -2248,7 +2249,7 @@ function photoCardHTML() {
     <p class="photo-kicker">Progress photos</p>
     <h2>Sunday updates</h2>
     <p class="photo-when">${esc(when)}</p>
-    <p class="photo-count">${ready ? n + ' of 5' : '…'}</p>
+    <p class="photo-count">${ready ? n + ' of ' + POSES.length : '…'}</p>
     <button type="button" class="pill pill-gold photo-go" data-act="photos-open">${esc(label)}</button>
   </section>`;
 }
@@ -2284,7 +2285,7 @@ function historyGrid() {
   return `<div class="photo-grid">${weeks.map(w => {
     const shot = POSES.map(p => w.shots[p.id]).find(Boolean) || Object.keys(w.shots || {}).map(k => w.shots[k]).find(Boolean);
     const img = shot ? `<img src="${shot.url}" alt="">` : '<div class="ph"></div>';
-    return `<button type="button" class="photo-week" data-photo-week="${w.week}" data-photo-kind="${isSunday(w.week) ? 'sunday' : 'earlier'}">${img}<b>${esc(shortDate(w.week))}</b><span>${isSunday(w.week) ? weekCount(w) + ' of 5' : weekCount(w) + ' saved'}</span></button>`;
+    return `<button type="button" class="photo-week" data-photo-week="${w.week}" data-photo-kind="${isSunday(w.week) ? 'sunday' : 'earlier'}">${img}<b>${esc(shortDate(w.week))}</b><span>${isSunday(w.week) ? weekCount(w) + ' of ' + POSES.length : weekCount(w) + ' saved'}</span></button>`;
   }).join('')}</div>`;
 }
 function missedPicker(weeks) {
@@ -2299,9 +2300,9 @@ function missedPicker(weeks) {
 function paintList() {
   const current = weekSunday(today());
   const sundays = sundayList();
-  const todayRow = sundays.filter(w => w === current).map(w => `<button type="button" class="sunday-row is-today" data-photo-week="${w}" data-photo-kind="sunday"><b>Today</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
+  const todayRow = sundays.filter(w => w === current).map(w => `<button type="button" class="sunday-row is-today" data-photo-week="${w}" data-photo-kind="sunday"><b>Today</b><span>${weekCount(weekBy(w))} of ${POSES.length}</span></button>`).join('');
   const compareBtn = savedWeeks().length >= 2 ? `<button type="button" class="pill pill-gold photo-go" data-act="photos-compare">Compare weeks</button>` : '';
-  const rest = sundays.filter(w => w !== current && weekCount(weekBy(w)) > 0).map(w => `<button type="button" class="sunday-row" data-photo-week="${w}" data-photo-kind="sunday"><b>${esc(shortDate(w))}</b><span>${weekCount(weekBy(w))} of 5</span></button>`).join('');
+  const rest = sundays.filter(w => w !== current && weekCount(weekBy(w)) > 0).map(w => `<button type="button" class="sunday-row" data-photo-week="${w}" data-photo-kind="sunday"><b>${esc(shortDate(w))}</b><span>${weekCount(weekBy(w))} of ${POSES.length}</span></button>`).join('');
   const earlier = legacyWeeks();
   const oldRows = earlier.map(w => `<button type="button" class="earlier-row" data-photo-week="${w.week}" data-photo-kind="earlier"><b>${esc(shortDate(w.week))}</b><span>${weekCount(w)} saved</span></button>`).join('');
   const missed = missedSundays();
@@ -4636,7 +4637,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v63';
+const APP_BUILD = 'peakfit-v64';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

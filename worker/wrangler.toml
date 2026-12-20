@@ -10,6 +10,5 @@ ALLOWED_ORIGINS = "https://abmamllc-code.github.io"
 [[d1_databases]]
 binding = "DB"
 database_name = "peak-fitness"
-# Replace this after `npx wrangler d1 create peak-fitness` prints a real database_id.
-database_id = "00000000-0000-4000-8000-000000000001"
+database_id = "ad21ceb2-c2e2-432e-b049-b9551f7fe366"
 migrations_dir = "migrations"
