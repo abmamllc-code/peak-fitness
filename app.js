@@ -2180,7 +2180,7 @@ function photoCardHTML() {
   const n = weekCount(weekBy(week));
   const ready = PHOTO_CACHE.ready && PHOTO_CACHE.profile === ACTIVE;
   const when = 'Sunday ' + shortDate(week);
-  const label = !ready ? 'Progress photos' : n >= 5 ? 'Review this Sunday' : 'Add this Sunday';
+  const label = !ready ? 'Progress photos' : n > 0 ? 'Review this Sunday' : 'Add this Sunday';
   return `<section class="photo-card${due ? ' is-due' : ''}" id="photoCard">
     <p class="photo-kicker">Progress photos</p>
     <h2>Sunday updates</h2>
