@@ -1939,20 +1939,22 @@ function photoProfileOwner(row) {
   if (row && (row.profile === 'adnan' || row.profile === 'ali' || row.profile === 'adam')) return row.profile;
   return '';
 }
-function photoOwner(row) {
-  const profile = photoProfileOwner(row);
-  if (profile) return profile;
-  return photoIdOwner(row);
-}
-function photoDisagrees(row) {
+function photoDisplayOwners(row) {
   const id = photoIdOwner(row);
   const profile = photoProfileOwner(row);
-  return !!(id && profile && id !== profile);
+  const names = [];
+  const add = owner => {
+    const shown = owner === 'adam' ? 'ali' : owner;
+    if ((shown === 'adnan' || shown === 'ali') && !names.includes(shown)) names.push(shown);
+  };
+  if (id && profile && id !== profile) {
+    add(id);
+    add(profile);
+  } else add(profile || id);
+  return names;
 }
 function photoBelongs(row, profile) {
-  const owner = photoOwner(row);
-  if (profile === 'ali') return owner === 'ali' || owner === 'adam';
-  return owner === profile;
+  return photoDisplayOwners(row).includes(profile);
 }
 function photoAll(profile) {
   return photoDb().then(db => new Promise((resolve, reject) => {
@@ -2244,19 +2246,7 @@ function paintList() {
     ${rest}
     ${earlier.length ? `<p class="photo-h">Earlier updates</p><p class="photo-note">Saved on their original date. Left as they were.</p>${oldRows}` : ''}
     ${missedBlock}
-    ${photoOwnerNote()}
     <p class="photo-note">Saved on this phone only. Not sent to sync.</p>`;
-}
-function photoOwnerNote() {
-  const notes = [];
-  (PHOTO_CACHE.weeks || []).forEach(w => Object.keys(w.shots || {}).forEach(key => {
-    const shot = w.shots[key];
-    if (!shot || !photoDisagrees(shot)) return;
-    const shown = photoOwner(shot) === 'adam' ? 'Ali' : photoOwner(shot) === 'ali' ? 'Ali' : 'Adnan';
-    notes.push('Shown for ' + shown + ' because the saved profile is ' + shown + '. The photo id says ' + (photoIdOwner(shot) === 'ali' ? 'Ali' : photoIdOwner(shot) === 'adam' ? 'Adam' : 'Adnan') + '. The stored photo was not changed.');
-  }));
-  if (!notes.length) return '';
-  return notes.map(note => `<p class="photo-note">${esc(note)}</p>`).join('');
 }
 const BODY_TARGET = 0.78;
 let poseTask = null;
