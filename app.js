@@ -2396,21 +2396,41 @@ function applyFrame(img) {
     if (!iw || !ih) return;
     const id = img.dataset.frameId;
     const adj = PHOTO_UI.adjust && PHOTO_UI.adjust.boxes && id && PHOTO_UI.adjust.boxes[id];
-    const frame = id && PHOTO_FRAMES.get(id);
-    const box = adj ? adj.box : (frame && frame.source === 'manual' ? frameBox(frame, iw, ih) : null);
+    const box = adj ? adj.box : frameBox(id && PHOTO_FRAMES.get(id), iw, ih);
     if (!box) { setCover(img); return; }
     paintFrame(img, box, viewOf(img));
   };
   if (img.complete && img.naturalWidth) run();
-  else img.addEventListener('load', run, { once: true });
+  else if (img.complete) markPhotoUnreadable(img);
+  else {
+    img.addEventListener('load', run, { once: true });
+    img.addEventListener('error', () => markPhotoUnreadable(img), { once: true });
+  }
+}
+function markPhotoUnreadable(img) {
+  if (!img || img.dataset.unreadable === '1') return;
+  img.dataset.unreadable = '1';
+  img.hidden = true;
+  img.removeAttribute('alt');
+  img.removeAttribute('src');
+  const host = img.closest('.wipe-hold, figure, .pose-thumb, .photo-week') || img.parentElement;
+  if (!host || host.querySelector('.photo-unreadable')) return;
+  const note = document.createElement('p');
+  note.className = 'photo-unreadable';
+  note.textContent = 'This saved file can’t be displayed.';
+  host.appendChild(note);
 }
 function layoutFrames(root) {
   if (!root) return;
   $$('.wipe-frame', root).forEach(applyFrame);
+  $$('img', root).forEach(img => {
+    if (img.complete && !img.naturalWidth) markPhotoUnreadable(img);
+    else img.addEventListener('error', () => markPhotoUnreadable(img), { once: true });
+  });
 }
 function framePhoto(src, alt, shotId) {
   const id = shotId ? ' data-frame-id="' + esc(shotId) + '"' : '';
-  return '<img class="wipe-frame is-cover"' + id + ' src="' + (src ? esc(src) : '') + '" alt="' + esc(alt || '') + '">';
+  return '<img class="wipe-frame is-cover"' + id + ' src="' + (src ? esc(src) : '') + '" alt="">';
 }
 function adjustChrome() {
   return '<div class="wipe-actions"><button type="button" class="wipe-edit" data-act="photos-adjust">Adjust</button><button type="button" class="wipe-edit" data-act="photos-adjust-save" hidden>Save</button><button type="button" class="wipe-edit" data-act="photos-adjust-cancel" hidden>Cancel</button></div><p class="wipe-hint" hidden>Drag and pinch</p>';
@@ -4234,7 +4254,7 @@ function trainerPhotoHTML(weeks) {
       const base = slot.split('::')[0];
       const pose = POSES.find(p => p.id === base) || OLD_POSES.find(p => p.id === base);
       const line = ((pose && pose.line) || base) + (shot && String(shot.id || '').startsWith('adam|') ? ' · earlier photo' : slot.includes('::') ? ' · kept photo' : '');
-      return shot && shot.url ? `<figure><img src="${shot.url}" alt="${esc(line)}"><figcaption>${esc(line)}</figcaption></figure>` : '';
+      return shot && shot.url ? `<figure><img src="${shot.url}" alt=""><figcaption>${esc(line)}</figcaption></figure>` : '';
     }).join('');
     return `<article class="td-block"><h3>${esc(prettyDate(w.week) || w.week)}</h3><div class="td-photos">${shots}</div></article>`;
   }).join('');
@@ -4251,6 +4271,11 @@ async function paintTrainerPhotos(profile) {
     TRAINER_PHOTOS = [];
     weeks.forEach(w => Object.keys(w.shots || {}).forEach(slot => { if (w.shots[slot] && w.shots[slot].url) TRAINER_PHOTOS.push(w.shots[slot].url); }));
     host.outerHTML = trainerPhotoHTML(weeks);
+    const shown = $('#tdPhotos');
+    if (shown) $$('img', shown).forEach(img => {
+      if (img.complete && !img.naturalWidth) markPhotoUnreadable(img);
+      else img.addEventListener('error', () => markPhotoUnreadable(img), { once: true });
+    });
   } catch (_) {
     host.outerHTML = '<section class="td-sec" id="tdPhotos"><h2>Progress photos</h2><p class="td-empty">Photos on this phone could not be opened</p></section>';
   }
