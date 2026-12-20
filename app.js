@@ -1888,7 +1888,7 @@ let PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
 let PHOTO_FRAMES = new Map();
 let PHOTO_UI = { open: false, mode: 'guide', week: null, pose: 'front', left: null, right: null, pickMissed: false, adjust: null };
 let photoPending = null;
-let photoLoading = false, photoAgain = false;
+let photoLoading = false, photoAgain = false, photoGen = 0;
 function weekMonday(isoDate) {
   const day = isoDate || today();
   return addDays(day, -((parseISO(day).getDay() + 6) % 7));
@@ -1930,15 +1930,40 @@ function photoStore(mode, run) {
     tx.onerror = () => { db.close(); reject(tx.error); };
   }));
 }
+function photoOwner(row) {
+  const prefix = String(row && row.id || '').split('|')[0];
+  if (prefix === 'adnan' || prefix === 'ali' || prefix === 'adam') return prefix;
+  if (row && (row.profile === 'adnan' || row.profile === 'ali' || row.profile === 'adam')) return row.profile;
+  return '';
+}
 function photoAll(profile) {
   return photoDb().then(db => new Promise((resolve, reject) => {
     const tx = db.transaction('shots', 'readonly');
-    const req = tx.objectStore('shots').index('profile').getAll(profile);
+    const req = tx.objectStore('shots').getAll();
     let rows = [];
     req.onsuccess = () => { rows = req.result || []; };
-    tx.oncomplete = () => { db.close(); resolve(rows); };
+    tx.oncomplete = () => { db.close(); resolve(rows.filter(row => photoOwner(row) === profile)); };
     tx.onerror = () => { db.close(); reject(tx.error); };
   }));
+}
+async function repairPhotoOwners() {
+  const rows = await photoDb().then(db => new Promise((resolve, reject) => {
+    const tx = db.transaction('shots', 'readonly');
+    const req = tx.objectStore('shots').getAll();
+    let found = [];
+    req.onsuccess = () => { found = req.result || []; };
+    tx.oncomplete = () => { db.close(); resolve(found); };
+    tx.onerror = () => { db.close(); reject(tx.error); };
+  }));
+  const unknown = [];
+  for (const row of rows) {
+    const owner = photoOwner(row);
+    if (!owner) { unknown.push(row && row.id); continue; }
+    if (row.profile === owner) continue;
+    if (owner !== 'adnan' && owner !== 'ali') continue;
+    await photoPut(Object.assign({}, row, { profile: owner }));
+  }
+  if (unknown.length) console.warn('PEAK photos with no clear owner, left as they are', unknown);
 }
 function photoPut(row) { return photoStore('readwrite', st => { st.put(row); }); }
 function photoDelete(id) { return photoStore('readwrite', st => { st.delete(id); }); }
@@ -2011,11 +2036,13 @@ async function refreshPhotos() {
   if (photoLoading) { photoAgain = true; return; }
   if (PHOTO_CACHE.ready && PHOTO_CACHE.profile === ACTIVE) return;
   const token = ACTIVE;
+  const gen = photoGen;
   photoLoading = true;
   try {
+    await repairPhotoOwners().catch(() => {});
     const rows = await photoAll(token);
     const frames = await frameAll().catch(() => []);
-    if (ACTIVE === token) {
+    if (ACTIVE === token && gen === photoGen) {
       revokePhotoUrls();
       PHOTO_FRAMES = new Map((frames || []).map(f => [f.id, f]));
       PHOTO_CACHE = { profile: token, ready: true, weeks: groupPhotos(rows) };
@@ -2023,15 +2050,16 @@ async function refreshPhotos() {
     }
   } catch (e) {
     console.warn('PEAK photos', e);
-    if (ACTIVE === token) PHOTO_CACHE = { profile: token, ready: true, weeks: [] };
+    if (ACTIVE === token && gen === photoGen) PHOTO_CACHE = { profile: token, ready: true, weeks: [] };
   }
   photoLoading = false;
-  if (photoAgain) { photoAgain = false; if (ACTIVE === token) PHOTO_CACHE.ready = false; await refreshPhotos(); return; }
-  if (ACTIVE !== token) return;
+  if (photoAgain) { photoAgain = false; if (ACTIVE === token && gen === photoGen) PHOTO_CACHE.ready = false; await refreshPhotos(); return; }
+  if (ACTIVE !== token || gen !== photoGen) { if (ACTIVE && !isTrainer()) refreshPhotos(); return; }
   if (U.tab === 'progress') render();
   if (PHOTO_UI.open) paintPhotos();
 }
 function resetPhotos() {
+  photoGen++;
   closePhotos();
   revokePhotoUrls();
   PHOTO_CACHE = { profile: null, ready: false, weeks: [] };
@@ -2673,10 +2701,11 @@ function closePhotos() {
 }
 async function savePhoto(week, slot, file) {
   if (!ACTIVE || !file) return;
+  const profile = ACTIVE;
   try {
     const blob = await compressPhoto(file);
-    const id = photoId(ACTIVE, week, slot);
-    await photoPut({ id, profile: ACTIVE, week, slot, blob, at: Date.now() });
+    const id = photoId(profile, week, slot);
+    await photoPut({ id, profile, week, slot, blob, at: Date.now() });
     await frameDelete(id).catch(() => {});
     PHOTO_FRAMES.delete(id);
     PHOTO_CACHE.ready = false;
