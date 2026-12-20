@@ -28,6 +28,10 @@ export default {
       if (url.pathname === '/api/state' && request.method === 'GET') return getState(user, env, request);
       if (url.pathname === '/api/state' && request.method === 'PUT') return putState(user, request, env);
       if (url.pathname === '/api/roster' && request.method === 'GET') return roster(user, env, request);
+      if (url.pathname === '/api/photos' && request.method === 'GET') return listPhotos(user, url, env, request);
+      if (url.pathname === '/api/photos/file' && request.method === 'GET') return getPhoto(user, url, env, request);
+      if (url.pathname === '/api/photos' && request.method === 'PUT') return putPhoto(user, request, env);
+      if (url.pathname === '/api/photos' && request.method === 'DELETE') return deletePhoto(user, url, env, request);
       return json({ error: 'Not found.' }, 404, request, env);
     } catch (err) {
       console.error(err);
@@ -47,7 +51,7 @@ function corsHeaders(request, env) {
   const origin = request.headers.get('Origin');
   const allowed = allowOrigin(request, env);
   const headers = {
-    'Access-Control-Allow-Methods': 'GET, PUT, POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Max-Age': '86400',
   };
@@ -157,14 +161,104 @@ async function roster(user, env, request) {
   if (user.role !== 'trainer') return json({ error: 'Trainer only.' }, 403, request, env);
   const rows = await env.DB.prepare(`SELECT users.id, users.name, athlete_state.updated_at, athlete_state.local_date, athlete_state.data_json
     FROM users LEFT JOIN athlete_state ON athlete_state.user_id = users.id
-    WHERE users.id = 'adnan'`).all();
+    WHERE users.id = 'adnan' OR users.id = 'adam'`).all();
   const athletes = (rows.results || []).map(row => {
     let data = {};
     try { data = row.data_json ? JSON.parse(row.data_json) : {}; } catch (_) {}
     const summary = summarize(data, row.local_date || '');
-    return { id: row.id, name: row.name, updatedAt: row.updated_at || null, data, ...summary };
+    return { id: row.id === 'adam' ? 'ali' : row.id, name: row.id === 'adam' ? 'Ali' : row.name, updatedAt: row.updated_at || null, data, ...summary };
   });
   return json({ athletes }, 200, request, env);
+}
+
+const PHOTO_MAX = 700000;
+
+function athleteOwner(user) {
+  if (!user || user.role !== 'athlete') return '';
+  if (user.id === 'adnan') return 'adnan';
+  if (user.id === 'adam' || user.id === 'ali') return 'ali';
+  return '';
+}
+
+function photoOwnerFromId(id, profile) {
+  const prefix = String(id || '').split('|')[0];
+  if (prefix === 'adnan') return 'adnan';
+  if (prefix === 'ali' || prefix === 'adam') return 'ali';
+  if (profile === 'adnan') return 'adnan';
+  if (profile === 'ali' || profile === 'adam') return 'ali';
+  return '';
+}
+
+function requestedAthlete(user, url) {
+  if (user.role === 'trainer') {
+    const asked = String(url.searchParams.get('athlete') || '');
+    if (asked === 'adam' || asked === 'ali') return 'ali';
+    if (asked === 'adnan') return 'adnan';
+    return '';
+  }
+  return athleteOwner(user);
+}
+
+async function listPhotos(user, url, env, request) {
+  const owner = requestedAthlete(user, url);
+  if (!owner) return json({ error: user.role === 'trainer' ? 'Choose Adnan or Ali.' : 'Athletes only.' }, 403, request, env);
+  const rows = await env.DB.prepare('SELECT id, owner, week, slot, mime, updated_at, length(data) AS bytes FROM progress_photos WHERE owner = ? ORDER BY week DESC, slot').bind(owner).all();
+  return json({ photos: (rows.results || []).map(row => ({ id: row.id, owner: row.owner, week: row.week, slot: row.slot, mime: row.mime, updatedAt: row.updated_at, bytes: row.bytes })) }, 200, request, env);
+}
+
+async function getPhoto(user, url, env, request) {
+  const owner = requestedAthlete(user, url);
+  if (!owner) return json({ error: user.role === 'trainer' ? 'Choose Adnan or Ali.' : 'Athletes only.' }, 403, request, env);
+  const id = String(url.searchParams.get('id') || '');
+  if (!id) return json({ error: 'Missing photo.' }, 400, request, env);
+  const row = await env.DB.prepare('SELECT id, owner, week, slot, mime, data, updated_at FROM progress_photos WHERE id = ?').bind(id).first();
+  if (!row || row.owner !== owner) return json({ error: 'Photo not found.' }, 404, request, env);
+  const bytes = row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : new Uint8Array(row.data || []);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return json({ id: row.id, owner: row.owner, week: row.week, slot: row.slot, mime: row.mime, updatedAt: row.updated_at, data: btoa(bin) }, 200, request, env);
+}
+
+async function putPhoto(user, request, env) {
+  const owner = athleteOwner(user);
+  if (!owner) return json({ error: 'The trainer view is read-only.' }, 403, request, env);
+  const raw = await request.text();
+  if (raw.length > MAX_BODY) return json({ error: 'That photo is too large to sync.' }, 413, request, env);
+  let body;
+  try { body = JSON.parse(raw); } catch (_) { return json({ error: 'Bad photo.' }, 400, request, env); }
+  const id = String(body.id || '');
+  const week = String(body.week || '');
+  const slot = String(body.slot || '');
+  const mime = String(body.mime || 'image/jpeg').slice(0, 80);
+  const data = String(body.data || '');
+  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(week) || !slot || !data) return json({ error: 'Bad photo.' }, 400, request, env);
+  if (photoOwnerFromId(id, body.profile) !== owner) return json({ error: 'That photo belongs to someone else.' }, 403, request, env);
+  let bytes;
+  try {
+    const bin = atob(data);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  } catch (_) { return json({ error: 'Bad photo.' }, 400, request, env); }
+  if (!bytes.length || bytes.length > PHOTO_MAX) return json({ error: 'That photo is too large to sync.' }, 413, request, env);
+  const existing = await env.DB.prepare('SELECT owner FROM progress_photos WHERE id = ?').bind(id).first();
+  if (existing && existing.owner !== owner) return json({ error: 'That photo belongs to someone else.' }, 403, request, env);
+  const updatedAt = new Date().toISOString();
+  await env.DB.prepare(`INSERT INTO progress_photos (id, owner, week, slot, mime, data, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET week = excluded.week, slot = excluded.slot, mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at
+    WHERE progress_photos.owner = ?`).bind(id, owner, week, slot, mime, bytes, updatedAt, owner).run();
+  return json({ ok: true, id, owner, updatedAt }, 200, request, env);
+}
+
+async function deletePhoto(user, url, env, request) {
+  const owner = athleteOwner(user);
+  if (!owner) return json({ error: 'The trainer view is read-only.' }, 403, request, env);
+  const id = String(url.searchParams.get('id') || '');
+  if (!id) return json({ error: 'Missing photo.' }, 400, request, env);
+  const existing = await env.DB.prepare('SELECT owner FROM progress_photos WHERE id = ?').bind(id).first();
+  if (!existing) return json({ ok: true }, 200, request, env);
+  if (existing.owner !== owner) return json({ error: 'That photo belongs to someone else.' }, 403, request, env);
+  await env.DB.prepare('DELETE FROM progress_photos WHERE id = ? AND owner = ?').bind(id, owner).run();
+  return json({ ok: true }, 200, request, env);
 }
 
 function stateFromRow(row) {
