@@ -8,7 +8,7 @@ The GitHub Pages site keeps working with sync turned off. `sync.json` in the sit
 
 Turn sync on only after this Worker is deployed.
 
-Adnan, Adam and Ismail sign in with a username and a PIN. The PIN is hashed in D1 (PBKDF2). Each athlete has one JSON record: meals, workouts, weights, XP and streaks. Ismail can read Adnan’s progress, including the strength chart and history, and cannot change it. Adam is not on the trainer view. The phone keeps working offline and pushes when it is back online. If both phones changed the same account, the newer save wins.
+Adnan, Ali and Ismail sign in with a username and a PIN. Ali’s account id on the server is `adam`. The PIN is hashed in D1 (PBKDF2). Each athlete has one JSON record: meals, workouts, weights, XP and streaks. Progress photos sync separately, and Ismail can view both athletes’ photos. He cannot upload or delete them. The phone keeps working offline and pushes when it is back online. If both phones changed the same account, the newer save wins.
 
 ## What you need from Cloudflare
 
@@ -45,6 +45,7 @@ Set the Pages origin if it is not `https://abmamllc-code.github.io` (origin only
 
 ```bash
 npx wrangler d1 migrations apply peak-fitness --remote
+# This applies 0001_init.sql and 0002_progress_photos.sql.
 npx wrangler secret put ADNAN_PIN
 npx wrangler secret put ADAM_PIN
 npx wrangler secret put ISMAIL_PIN

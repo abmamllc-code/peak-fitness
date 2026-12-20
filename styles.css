@@ -697,10 +697,6 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .wipe-frame.is-cover{width:100%;height:100%;object-fit:cover;display:block}
 .wipe-frame.is-framed{position:absolute;left:0;top:0;max-width:none;object-fit:fill}
 .wipe-empty{background:#000}
-.saved-photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
-.saved-photos figure{margin:0}
-.saved-photos img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:#111}
-.saved-photos figcaption{margin-top:4px;color:var(--text-muted);font-size:13px;font-weight:700}
 .photo-unreadable{margin:0;padding:24px;color:#fff;font-size:18px;font-weight:800;line-height:1.35;text-align:center}
 .wipe-hold .photo-unreadable{position:absolute;left:16px;right:16px;top:42%;}
 .wipe-hint{margin:4px 0 0;text-align:center;color:#fff;font-size:12px;font-weight:700;text-shadow:0 1px 6px #000}
