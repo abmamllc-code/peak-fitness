@@ -18,7 +18,7 @@
 /* Set theme before first paint so there is no flash */
 (function(){try{var t='dark',raw=localStorage.getItem('peakfit.profiles.v1');if(raw){var s=JSON.parse(raw),p=s.activeId&&s.profiles&&s.profiles[s.activeId];if(p&&p.theme)t=p.theme}else if(localStorage.getItem('peakfit.theme'))t=localStorage.getItem('peakfit.theme');document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#ffffff':'#000000')}catch(e){}})();
 </script>
-<link rel="stylesheet" href="styles.css?v=peakfit-v64">
+<link rel="stylesheet" href="styles.css?v=peakfit-v65">
 </head>
 <body>
 <button type="button" class="update-banner" id="updateBanner" hidden>Update available, tap to update</button>
@@ -95,9 +95,9 @@
     </form>
     <p class="voice-note" id="voiceNote"></p>
     <div class="voice-hints">
-      <button class="chip" data-hint="tick off pre-gym">tick off pre-gym</button>
+      <button class="chip" data-hint="tick off breakfast">tick off breakfast</button>
       <button class="chip" data-hint="lat pulldown 2 sets of 8 at 60 kilos">lat pulldown 2 sets of 8 at 60 kilos</button>
-      <button class="chip" data-hint="tick off chicken thighs">tick off chicken thighs</button>
+      <button class="chip" data-hint="tick off lunch">tick off lunch</button>
       <button class="chip" data-hint="add to shopping oats">add to shopping oats</button>
       <button class="chip" data-hint="bodyweight 82.5">bodyweight 82.5</button>
       <button class="chip" data-hint="waist 34">waist 34</button>
@@ -124,7 +124,7 @@
     <p class="trainer-note" id="trainerNote"></p>
     <div class="trainer-roster" id="trainerRoster"></div>
     <button type="button" class="switch-link" id="trainerSwitch">Switch person</button>
-    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v64 · You're up to date</span></button>
+    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v65 · You're up to date</span></button>
   </div>
 </div>
 <div class="trainer-detail" id="trainerDetail" hidden>
@@ -186,6 +186,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=peakfit-v64"></script>
+<script src="app.js?v=peakfit-v65"></script>
 </body>
 </html>

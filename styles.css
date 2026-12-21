@@ -269,6 +269,9 @@ textarea.field{height:auto;min-height:64px;padding:10px 14px;resize:none;line-he
 .up{color:var(--up)}.down{color:var(--down)}
 
 /* ---------- Day switcher ---------- */
+.week-switch{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:0 0 14px}
+.week-day{min-height:44px;border-radius:14px;border:1px solid var(--line);background:var(--bg-elev);color:var(--text-muted);font-size:12px;font-weight:800}
+.week-day.on{background:var(--gold);border-color:var(--gold);color:var(--on-gold)}
 .dayswitch{display:flex;align-items:center;justify-content:space-between;margin:6px 0 14px}
 .dayswitch .day-title{font-size:26px;font-weight:700;letter-spacing:-.03em}
 .dayswitch .day-sub{font-size:13px;color:var(--text-faint);margin-top:1px}

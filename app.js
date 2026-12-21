@@ -56,15 +56,50 @@ const I = {
 
 /* ================= Store ================= */
 const KEY = 'peakfit.data.v1';
-/* Lean bulk, phase 1: Adnan's daily plan (weights raw / uncooked unless stated) */
-const SEED_PLAN = () => [
-  { tag: 'm1', name: 'Chicken & potatoes', cals: 750, p: 50, c: 95, f: 18, items: '200g boneless skinless chicken thighs, 550g potatoes, 10g olive oil in the seasoning' },
-  { tag: 'snack', name: 'Snack', cals: 460, p: 25, c: 63, f: 13, items: '250g full-fat Greek yogurt, 100g berries, 150g grapes, 20g honey' },
-  { tag: 'pre', name: 'Pre-gym', cals: 410, p: 4, c: 108, f: 1, items: '2 bananas, 3 Medjool dates. 30–60 mins before the gym' },
-  { tag: 'post', name: 'Post-gym potatoes', cals: 250, p: 6, c: 55, f: 0, items: '320g potatoes, air-fried. Straight after the gym' },
-  { tag: 'dinner', name: 'Dinner', cals: 1120, p: 53, c: 119, f: 45, items: '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or ghee' },
-].map(m => Object.assign({ id: uid() }, m));
-const SEED_TARGETS = () => ({ kcal: 3000, p: 130, c: 440, f: 80 });
+/* Adnan's 7-day meals. Breakfast, lunch and dinner only. Snacks stay empty. */
+const WEEK_ORDER = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const mealLine = (tag, name, items) => ({ id: tag, tag, name, items, cals: 0, p: 0, c: 0, f: 0 });
+const WEEK_PLAN = {
+  Monday: [
+    mealLine('breakfast', 'Breakfast', '5 eggs, 500g potatoes'),
+    mealLine('lunch', 'Lunch', '150g chicken breast, 250g rice, broccoli'),
+    mealLine('dinner', 'Dinner', '500g sweet potato, 150g beef, carrots, broccoli'),
+  ],
+  Tuesday: [
+    mealLine('breakfast', 'Breakfast', '2 tuna cans, 350g rice, mayonnaise, sweet corn'),
+    mealLine('lunch', 'Lunch', '500g potatoes, 1 chicken breast'),
+    mealLine('dinner', 'Dinner', '500g potatoes, 1 steak, broccoli'),
+  ],
+  Wednesday: [
+    mealLine('breakfast', 'Breakfast', '5 eggs, 500g potatoes'),
+    mealLine('lunch', 'Lunch', '150g chicken breast, 250g rice, broccoli'),
+    mealLine('dinner', 'Dinner', '500g sweet potato, 150g beef, carrots, broccoli'),
+  ],
+  Thursday: [
+    mealLine('breakfast', 'Breakfast', '3 eggs, 500g potatoes'),
+    mealLine('lunch', 'Lunch', '200g salmon, 300g rice'),
+    mealLine('dinner', 'Dinner', '600g sweet potato, 270g white fish'),
+  ],
+  Friday: [
+    mealLine('breakfast', 'Breakfast', '4 eggs, 500g potatoes'),
+    mealLine('lunch', 'Lunch', '150g chicken breast, 250g rice, broccoli'),
+    mealLine('dinner', 'Dinner', '150g chicken breast, 250g rice, broccoli'),
+  ],
+  Saturday: [
+    mealLine('breakfast', 'Breakfast', '5 eggs, 500g potatoes'),
+    mealLine('lunch', 'Lunch', '600g potatoes, 270g white fish'),
+    mealLine('dinner', 'Dinner', '500g potatoes, 1 steak, broccoli'),
+  ],
+  Sunday: [
+    mealLine('breakfast', 'Breakfast', '2 tuna cans, 350g rice, mayonnaise, sweet corn'),
+    mealLine('lunch', 'Lunch', '150g chicken breast, 250g rice, broccoli'),
+    mealLine('dinner', 'Dinner', '500g sweet potato, 150g beef, cottage cheese, broccoli'),
+  ],
+};
+const weekdayOf = date => DOWL[parseISO(date).getDay()];
+const planForDate = date => (WEEK_PLAN[weekdayOf(date)] || []).map(m => Object.assign({ done: false }, m));
+const SEED_PLAN = () => planForDate(today());
+const SEED_TARGETS = () => ({ kcal: 0, p: 0, c: 0, f: 0 });
 
 /* Adnan's Push / Pull / Legs. Order, sets, reps and rest are fixed. */
 const CYCLE = ['push', 'pull', 'legs', 'rest'];
@@ -324,42 +359,18 @@ function normalizeAthlete(d) {
         celebrated: d.xp && num(d.xp.celebrated) || 1,
       },
     };
-    // Seed the lean-bulk plan if the meals are still the untouched empty starters (never overwrite real data)
-    const untouched = ms => Array.isArray(ms) && ms.every(m => !num(m.cals) && !String(m.items || '').trim() && !num(m.p) && !num(m.c) && !num(m.f));
-    if (untouched(out.plan)) {
-      out.plan = b.plan;
-      Object.keys(out.days).forEach(k => { const ms = out.days[k] && out.days[k].meals; if (untouched(ms) && !ms.some(m => m.done)) delete out.days[k]; });
-    }
-    // Bring the default cook notes in line with the air-fryer method, and leave anything edited by hand.
-    const cookCopy = {
-      m1: ['200g boneless skinless chicken thighs, 550g potatoes, 10g olive oil in the seasoning', [
-        '200g chicken thighs (skinless), 110g rice (dry weight), 100g broccoli, 10g olive oil to cook',
-        '200g boneless skinless chicken thighs, 110g rice (dry weight), 100g broccoli, 10g olive oil in the seasoning',
-        '200g boneless skinless chicken thighs, 110g rice (rice cooker), 100g broccoli, 10g olive oil in the seasoning',
-      ]],
-      post: ['320g potatoes, air-fried. Straight after the gym', [
-        '320g potatoes, air-fried (few sprays of oil + seasoning). Straight after the gym',
-        '320g potatoes, tossed in the leftover chicken seasoning and air-fried. Straight after the gym',
-      ]],
-      dinner: ['150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or ghee', [
-        '150g rice (dry weight), 150g beef mince (10% fat), 2 eggs, 20g olive oil or butter (cook with it / drizzle over rice)',
-        '150g rice (rice cooker), 150g 10% beef mince (defrosted), 2 eggs fried fresh, 20g butter or oil',
-      ]],
-    };
-    const patchMeals = ms => {
-      if (!Array.isArray(ms)) return;
-      ms.forEach(m => {
-        if (!m) return;
-        const fix = cookCopy[m.tag];
-        if (fix && fix[1].includes(m.items)) m.items = fix[0];
-        if (m.tag === 'm1' && m.name === 'Chicken & rice') m.name = 'Chicken & potatoes';
-        if (m.tag === 'm1' && num(m.cals) === 755 && num(m.p) === 50 && num(m.c) === 93 && num(m.f) === 19) {
-          m.cals = 750; m.p = 50; m.c = 95; m.f = 18;
-        }
+    // Replace any older meal plan. Keep a tick only when that day's breakfast, lunch or dinner was already ticked.
+    out.plan = planForDate(today());
+    out.targets = SEED_TARGETS();
+    Object.keys(out.days).forEach(k => {
+      const day = out.days[k];
+      if (!day || typeof day !== 'object') return;
+      const saved = Array.isArray(day.meals) ? day.meals : [];
+      day.meals = planForDate(k).map(m => {
+        const hit = saved.find(x => x && x.tag === m.tag && x.items === m.items);
+        return Object.assign({}, m, { done: !!(hit && hit.done) });
       });
-    };
-    patchMeals(out.plan);
-    Object.keys(out.days).forEach(k => patchMeals(out.days[k] && out.days[k].meals));
+    });
     const seedTemplates = SEED_TEMPLATES();
     const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
     const newShape = { push: 7, pull: 6, legs: 7 };
@@ -522,14 +533,27 @@ const U = {
 };
 
 /* ================= Meals model ================= */
-const clonePlan = () => S.plan.map(m => Object.assign({}, m, { done: false }));
-function getMeals(date) { return S.days[date] ? S.days[date].meals : clonePlan(); }
-function materialize(date) { if (!S.days[date]) S.days[date] = { meals: clonePlan() }; return S.days[date].meals; }
+function getMeals(date) {
+  const base = planForDate(date);
+  const saved = S.days[date] && Array.isArray(S.days[date].meals) ? S.days[date].meals : [];
+  return base.map(m => {
+    const hit = saved.find(x => x && (x.tag === m.tag || x.id === m.id));
+    return Object.assign({}, m, { done: !!(hit && hit.done) });
+  });
+}
+function materialize(date) {
+  S.days[date] = { meals: getMeals(date).map(m => Object.assign({}, m)) };
+  return S.days[date].meals;
+}
 function findMeal(date, id) { return materialize(date).find(m => m.id === id); }
 function matchesPlan(date) {
-  const a = getMeals(date), b = S.plan;
-  if (a.length !== b.length) return false;
-  return a.every((m, i) => m.name === b[i].name && num(m.cals) === num(b[i].cals) && (m.items || '') === (b[i].items || '') && num(m.p) === num(b[i].p) && num(m.c) === num(b[i].c) && num(m.f) === num(b[i].f));
+  const a = getMeals(date), b = planForDate(date);
+  return a.length === b.length && a.every((m, i) => m.name === b[i].name && (m.items || '') === (b[i].items || ''));
+}
+function dateInWeekOf(date, dayName) {
+  const want = WEEK_ORDER.indexOf(dayName);
+  const cur = mod(parseISO(date).getDay() - 1, 7);
+  return addDays(date, want - cur);
 }
 function mealTotals(date) {
   const ms = getMeals(date); const t = { planned: 0, eaten: 0, done: 0, n: ms.length, p: 0, c: 0, f: 0 };
@@ -1078,117 +1102,7 @@ function dayswitch(kind, date, allowFuture) {
 }
 const isOpen = id => U.open.has(id) ? ' open' : '';
 
-/* Photos, batch sizes and freezer-to-plate guides, keyed by the plan tag.
-   Portions follow a meal that is eaten every day (7× a week) inside the 3,000 kcal plan. */
-const MEAL_GUIDES = {
-  m1: {
-    photo: 'assets/meals/chicken-potatoes.jpg', alt: 'Roast chicken with potatoes',
-    credit: 'Biso', source: 'https://commons.wikimedia.org/wiki/File:Roasted_chicken_and_potatoes.JPG', licence: 'CC BY 3.0',
-    portions: '4 portions per cook', batch: '800g chicken thighs, 2.2kg potatoes, 40g olive oil',
-    why: 'About 750 kcal a portion: 200g chicken and 550g potatoes.',
-    steps: [
-      ['Chicken', '800g boneless skinless thighs in a glass bowl. Add smoked paprika, salt, garlic powder, onion powder, mixed herbs, rosemary and olive oil. Mix.'],
-      ['Air fry', 'Into the air fryer. Air Fry, 200°C, 15 minutes on the first side, flip, then 5–10 minutes more, until the thickest piece is 75°C. Rest 5 minutes.'],
-      ['Potatoes', 'While the chicken cooks, put the potatoes (2.2kg, 550g a portion) in the same bowl with what’s left of the seasoning and oil. No extra seasoning. Mix. Air fry them after the chicken, 200°C, about 20–25 minutes, until golden.'],
-      ['Box up', 'Split into 4 boxes. 1 in the fridge, freeze 3. Reheat on Recrisp until piping hot. Don’t refreeze.'],
-    ],
-    safety: [
-      'Reheat on Recrisp until piping hot. Don’t refreeze.',
-    ],
-    ings: [['Chicken thighs, boneless and skinless', '200g', '800g'], ['Potatoes', '550g', '2.2kg'], ['Olive oil', '10g', '40g'], ['Smoked paprika, salt, garlic powder, onion powder, mixed herbs, rosemary', 'In the bowl', 'Same bowl']],
-    boxAt: [3],
-  },
-  snack: {
-    photo: 'assets/meals/snack-yogurt.jpg', alt: 'Yogurt topped with green grapes and blueberries',
-    credit: 'Uswa Khalid', source: 'https://www.pexels.com/photo/healthy-yogurt-bowl-with-fresh-fruits-and-nuts-35279228/', licence: 'Pexels Licence',
-    portions: '7 pots on shop day', batch: '1,750g Greek yogurt and 140g honey, then fruit when you eat',
-    why: 'This is every day, and it isn’t a cooked meal. Portion the yogurt and honey for the week on shop day. Add the fruit at the bowl so nothing goes watery in the fridge.',
-    steps: [
-      ['Set out 7 pots', 'One for each day. The weekly shop is 2 × 1kg yogurt, and seven portions use 1,750g, so one tub is spare.'],
-      ['Portion the yogurt and honey', 'Each pot: 250g full-fat Greek yogurt and 20g honey, stirred in. That is 460 kcal, with 25g protein. Lid on, straight into the fridge. Eat them within the week and by the date on the tub.'],
-      ['Leave the fruit alone', 'Berries stay in the freezer (the monthly shop is frozen mixed berries). Grapes stay whole in the fridge.'],
-      ['Build the bowl', 'When you eat it, add 100g berries and 150g grapes. Frozen berries are fine as they are, or give them about 10 minutes on the counter. Don’t microwave them into the yogurt.'],
-      ['Don’t freeze the finished snack', 'Yogurt turns grainy and grapes turn mushy. If you thaw a handful of berries, eat them. Don’t put them back in the freezer.'],
-    ],
-    safety: [
-      'Keep the pots in the fridge and use them within the week.',
-      'Don’t leave yogurt out of the fridge while you eat something else and then put it back for tomorrow.',
-      'Don’t refreeze thawed berries.',
-      'This one is eaten cold. There is nothing to reheat.',
-    ],
-    ings: [['Full-fat Greek yogurt', '250g', '1,750g, 7 pots'], ['Honey', '20g', '140g'], ['Berries', '100g when you eat', '100g a day'], ['Grapes', '150g when you eat', '150g a day']],
-    boxAt: [0, 1],
-  },
-  pre: {
-    photo: 'assets/meals/bananas-dates.jpg', alt: 'Bananas beside a bowl of dates',
-    credit: 'daSupremo', source: 'https://commons.wikimedia.org/wiki/File:Bananas_and_dates_in_a_tray.jpg', licence: 'CC BY-SA 4.0',
-    portions: '1 portion, no cooking', batch: '2 bananas and 3 Medjool dates',
-    why: 'Eaten every day, 30–60 minutes before the gym. Nothing to batch-cook or freeze: bananas you want to eat whole don’t survive the freezer, and dates live in the cupboard.',
-    steps: [
-      ['Take one portion', '2 bananas and 3 Medjool dates. That is the whole meal: 410 kcal, mostly carbohydrate, so it is easy to train on.'],
-      ['Time it', 'Eat it 30–60 minutes before the gym. On a rest day it is still on the plan: have it whenever it suits you.'],
-      ['If you are going out', 'Pack it in the morning. Put the dates in a small tub so they don’t get crushed in the bag.'],
-      ['How to store the rest', 'Dates keep in a sealed tub in the cupboard. Bananas stay at room temperature. If a bunch is ripening too fast, the fridge slows them down for a couple of days. The skin goes brown; the fruit is fine.'],
-      ['Don’t freeze them for this meal', 'A frozen banana is mushy once it thaws, so it is no good as a pre-gym snack. Brown ones you won’t eat in time can be peeled and frozen for something else, but that is not this meal.'],
-    ],
-    safety: [
-      'No cooking, no reheating, no refreezing.',
-      'Throw away a banana that is leaking or smells fermented.',
-      'Keep dates in a sealed tub so they stay soft rather than drying out.',
-    ],
-    ings: [['Bananas', '2', '2, no batch'], ['Medjool dates', '3', '3, no batch']],
-    boxAt: [3],
-  },
-  post: {
-    photo: 'assets/meals/potatoes.jpg', alt: 'Seasoned potato chunks from an air fryer',
-    credit: 'Vimkay', source: 'https://commons.wikimedia.org/wiki/File:Potatoes_coated_with_spices_and_fried_in_an_air-fryer.jpg', licence: 'CC BY-SA 4.0',
-    portions: '3 portions per cook', batch: '960g potatoes',
-    why: 'A separate 320g portion, straight after the gym. Not the potatoes in the chicken boxes.',
-    steps: [
-      ['Air fry', '320g potatoes. Air Fry, 200°C, about 20–25 minutes, until golden.'],
-    ],
-    safety: [
-      'Cool cooked potatoes within an hour. Eat fridge portions within 3 days.',
-      'Reheat until piping hot, once only.',
-      'Don’t refreeze potatoes you have thawed and air-fried.',
-      'Eat this straight after the gym, while it is still the post-training meal.',
-    ],
-    ings: [['Potatoes', '320g', '960g, 3 portions']],
-    boxAt: [],
-  },
-  dinner: {
-    photo: 'assets/meals/dinner-mince.jpg', alt: 'White rice with beef mince and a fried egg',
-    credit: 'MICDWIM YAINZ RPMMO', source: 'https://commons.wikimedia.org/wiki/File:HK_TST_%E5%B0%96%E6%B2%99%E5%92%80_Tsim_Sha_Tsui_%E7%B7%AC%E7%94%B8%E8%87%BA_3_Minden_Row_%E6%81%86%E6%98%9F%E6%A8%93_Star_Mansion_%E7%A8%BB%E9%A6%99%E9%9B%86%E5%9C%98_Tao_Heung_Restaurant_food_steamed_beef_minced_cake_rice_n_pan-fried_egg_December_2022_Px3_04.jpg', licence: 'CC BY-SA 4.0',
-    portions: '4 portions per cook', batch: '600g 10% beef mince, 4 rice-cooker cups of rice (~600g), 80g butter or ghee. Eggs fried fresh.',
-    why: 'Start the rice cooker first. Defrosted mince goes straight into the glass-bowl air fryer.',
-    steps: [
-      ['Rice', 'Start this first. Rice cooker. 4 rice-cooker cups of rice (about 600g). Rinse 2–3 times until the water is mostly clear. Water to the 4 line (or about 4.5 cups), and a pinch of salt. Cook. When it switches to warm, rest 10 minutes.'],
-      ['Mince', '600g defrosted 10% beef mince, straight into the air fryer glass bowl. Season with 1 tsp salt, ½ tsp pepper, 1 tsp garlic powder, 1 tsp onion powder, 1–2 tsp smoked paprika, and if you want them, mixed herbs and a splash of soy sauce. Mix and break it up. Air Fry, 200°C, 12–15 minutes. Stir and break it up every 3–4 minutes, until there is no pink. Pour off the excess fat, then stir in the butter or ghee (80g for the batch).'],
-      ['Box up', '4 boxes of mince and rice. Cool the rice within an hour. 1 in the fridge, freeze 3. Leave the eggs out.'],
-      ['When you eat', 'Reheat until piping hot. Recrisp works well. Fry 2 eggs fresh and put them on top. Don’t refreeze.'],
-    ],
-    safety: [
-      'Cool the rice within an hour. Don’t leave cooked rice in the fridge more than a day.',
-      'Reheat until piping hot. Don’t refreeze.',
-      'Use defrosted mince. Fry the eggs fresh.',
-    ],
-    ings: [['Rice, dry', '150g, 1 rice-cooker cup', '600g, 4 rice-cooker cups'], ['Beef mince, 10%, defrosted', '150g', '600g'], ['Butter or ghee', '20g', '80g'], ['Eggs, fried fresh', '2', 'Not in the boxes'], ['Salt, pepper, garlic powder, onion powder, smoked paprika, optional herbs and soy', 'In the bowl', 'The amounts are in the cook steps']],
-    boxAt: [2],
-  },
-};
-const mealGuide = m => (m && m.tag && MEAL_GUIDES[m.tag]) || null;
-const RECIPES = [{
-  id: 'mince-bowl',
-  name: 'Beef Mince Rice Bowl',
-  items: 'beef mince, garlic, cumin, paprika, salt, pepper, rice, peppers, onions, and olive oil, butter or ghee for the pan.',
-  steps: [
-    'Get the pan hot with a little olive oil, butter or ghee.',
-    'Spread the mince flat and leave it for 2 to 3 minutes so it gets a crust, then break it up.',
-    'Once browned, season with garlic, cumin, paprika, salt and pepper.',
-    'Serve over rice with peppers and onions.',
-  ],
-  tip: '5% or 10% fat mince for cutting, 20% has more flavour for bulking.',
-}];
+const mealGuide = () => null;
 
 /* ================= Meals view ================= */
 function modeSeg() {
@@ -1196,98 +1110,76 @@ function modeSeg() {
   return `<div class="seg" id="mealSeg"><span class="seg-ind" style="width:calc((100% - 12px)/2);transform:translateX(calc(${i} * (100% + 4px)))"></span>
     <button class="${i ? '' : 'on'}" data-act="meal-mode" data-m="today">Today</button><button class="${i ? 'on' : ''}" data-act="meal-mode" data-m="shop">Shopping</button></div>`;
 }
+function weekSwitch(date) {
+  const current = weekdayOf(date);
+  return `<div class="week-switch" role="tablist" aria-label="Day of the week">${WEEK_ORDER.map(day =>
+    `<button type="button" class="week-day${day === current ? ' on' : ''}" role="tab" aria-selected="${day === current ? 'true' : 'false'}" data-act="week-day" data-day="${day}">${day.slice(0, 3)}</button>`
+  ).join('')}</div>`;
+}
 function mealRow(m, featured) {
-  const info = mealGuide(m) ? `<button type="button" class="info-btn" data-act="eye" aria-label="Guide, ${esc(m.name)}"><span>i</span></button>` : '';
   if (featured) return `<article class="next-meal" data-meal="${m.id}">
       <p class="g-kicker">Next up</p>
       <h2>${esc(m.name)}</h2>
       <p class="next-items">${esc(m.items)}</p>
-      <p class="next-kcal">${num(m.cals) ? fmtInt(num(m.cals)) + ' kcal' : ''}</p>
       <button type="button" class="pill pill-gold next-ate" data-act="tick">Ate this</button>
-      ${info}
     </article>`;
   return `<article class="meal-row${m.done ? ' done' : ''}" data-meal="${m.id}">
       <button type="button" class="check" data-act="tick" aria-label="Tick off ${esc(m.name)}">${I.check}</button>
       <div class="meal-row-copy"><b>${esc(m.name)}</b><span>${esc(m.items)}</span></div>
-      <span class="meal-row-kcal">${num(m.cals) ? fmtInt(num(m.cals)) : ''}</span>
-      ${info}
     </article>`;
 }
 function renderMeals() {
   const date = U.mealsDate, meals = getMeals(date);
   const nextAt = meals.findIndex(m => !m.done);
   const rows = meals.map((m, i) => mealRow(m, i === nextAt)).join('');
-  const same = matchesPlan(date);
+  const t = mealTotals(date);
   $('#view-meals').innerHTML = `${dayswitch('meals', date, true)}
+    ${weekSwitch(date)}
     ${hintSlot('meals')}
-    <div class="panel sumcard mock-sum" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div>
-      <div class="macro-detail">${macroDetail(date)}</div></div>
-    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b>Add the meals you plan to eat, then tick them off as you go.</div></div>`}
-    <div class="section-h"><h3>Recipes</h3></div>
-    ${RECIPES.map(r => `<button type="button" class="meal-row recipe-row" data-act="recipe" data-recipe="${r.id}">
-      <div class="meal-row-copy"><b>${esc(r.name)}</b><span>${esc(r.items)}</span></div>
-      <span class="info-btn" aria-hidden="true"><span>i</span></span>
-    </button>`).join('')}
-    <div class="foot">
-      <button class="pill" data-act="add-meal">${I.plus}Add meal</button>
-      <button class="pill" data-act="save-plan" ${same ? 'disabled style="opacity:.45"' : ''}>Save as daily plan</button>
-    </div>
-    <p class="foot-note" id="planNote">${same ? 'Your daily plan. It repeats every day, ticks reset each morning.' : 'Changed for this day only. Save as daily plan to repeat it.'}</p>`;
+    <div class="panel sumcard mock-sum" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div></div>
+    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}
+    <p class="foot-note" id="planNote">${esc(weekdayOf(date))} · ${t.done} of ${t.n} meals ticked off</p>`;
 }
-function mealHead(m) {
-  const g = mealGuide(m);
-  const sub = m.items ? esc(m.items) : (num(m.p) || num(m.c) || num(m.f)) ? `P ${fmt(num(m.p), 0)}  C ${fmt(num(m.c), 0)}  F ${fmt(num(m.f), 0)}` : '';
-  const thumb = g ? `<img class="meal-thumb" src="${g.photo}" alt="">` : '';
-  return `<div class="item-head" data-act="toggle">
-    <button class="check" data-act="tick" aria-label="Tick off ${esc(m.name)}">${I.check}</button>
-    <div class="item-main meal-main">${thumb}<div class="item-copy"><div class="item-title">${esc(m.name || 'Untitled meal')}</div>${sub ? `<div class="item-sub">${sub}</div>` : ''}</div></div>
-    <div class="item-val">${num(m.cals) ? fmtInt(num(m.cals)) + ' kcal' : '<span class="faint">Set kcal</span>'}</div>
-    <button type="button" class="info-btn" data-act="eye" aria-label="Info, ${esc(m.name)}"><span>i</span></button></div>`;
-}
-function mealExtra(m) {
-  const g = mealGuide(m); if (!g) return '';
-  return `<figure class="meal-fig"><img class="meal-photo" src="${g.photo}" alt="${esc(g.alt)}" width="960" height="720">
-    <figcaption class="meal-credit">${esc(g.credit)} · ${esc(g.licence)}</figcaption></figure>
-    <div class="meal-tools"><div class="meal-port"><b>${esc(g.portions)}</b><span>${esc(g.batch)}</span></div></div>`;
-}
-const goalKcal = t => num(S.targets.kcal) || t.planned;
 function mealSummaryInner(date) {
-  const t = mealTotals(date), goal = goalKcal(t); const pct = goal ? Math.min(1, t.eaten / goal) : 0;
+  const t = mealTotals(date);
+  const pct = t.n ? t.done / t.n : 0;
   const C = 2 * Math.PI * 42;
-  const macro = `<div class="macros"><span><b>${fmt(t.p, 0)}g</b> protein</span><span><b>${fmt(t.c, 0)}g</b> carbs</span><span><b>${fmt(t.f, 0)}g</b> fat</span>${I.chev}</div>`;
   return `<div class="ring"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle class="bar" cx="50" cy="50" r="42" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
       <div class="ring-label"><div class="ring-pct">${Math.round(pct * 100)}%</div></div></div>
-    <div class="sum-main"><div class="sum-cals">${fmtInt(t.eaten)} <span>/ ${fmtInt(goal)} kcal</span></div>
-      <div class="sum-sub">${t.done} of ${t.n} meal${t.n === 1 ? '' : 's'} ticked off${goal && t.eaten < goal ? ', ' + fmtInt(goal - t.eaten) + ' kcal to go' : t.n && t.done === t.n ? ', all done' : ''}</div>${macro}</div>`;
-}
-function macroDetail(date) {
-  const t = mealTotals(date), T = S.targets;
-  const row = (label, v, goal, plus) => `<div class="mrow"><span class="ml">${label}</span><div class="mbar"><i style="transform:scaleX(${goal ? Math.min(1, v / goal) : 0})"></i></div><span class="mv">${fmt(v, 0)}<span> / ${fmt(goal, 0)}g${plus ? '+' : ''}</span></span></div>`;
-  return row('Protein', t.p, num(T.p), true) + row('Carbs', t.c, num(T.c)) + row('Fat', t.f, num(T.f)) +
-    `<p class="mnote">Target ${fmtInt(num(T.kcal))} kcal a day. Weights are raw / uncooked unless stated.</p>`;
+    <div class="sum-main"><div class="sum-cals">${esc(weekdayOf(date))}</div>
+      <div class="sum-sub">${t.done} of ${t.n} meal${t.n === 1 ? '' : 's'} ticked off${t.n && t.done === t.n ? ', all done' : ''}</div></div>`;
 }
 function refreshMealSummary() {
   const box = $('#mealSummary'); if (!box) return;
-  const t = mealTotals(U.mealsDate), goal = goalKcal(t), pct = goal ? Math.min(1, t.eaten / goal) : 0, C = 2 * Math.PI * 42;
-  const md = $('.macro-detail', box); if (md) md.innerHTML = macroDetail(U.mealsDate);
+  const t = mealTotals(U.mealsDate), pct = t.n ? t.done / t.n : 0, C = 2 * Math.PI * 42;
   const bar = $('.bar', box);
   const tmp = document.createElement('div'); tmp.innerHTML = mealSummaryInner(U.mealsDate);
   box.querySelector('.sum-main').replaceWith(tmp.querySelector('.sum-main'));
   $('.ring-pct', box).textContent = Math.round(pct * 100) + '%';
-  bar.setAttribute('stroke-dashoffset', C * (1 - pct)); // animates via CSS transition
-  const same = matchesPlan(U.mealsDate), btn = $('[data-act="save-plan"]');
-  if (btn) { btn.disabled = same; btn.style.opacity = same ? '.45' : ''; }
-  const note = $('#planNote'); if (note) note.textContent = same ? 'Your daily plan. It repeats every day, ticks reset each morning.' : 'Changed for this day only. Save as daily plan to repeat it.';
+  if (bar) bar.setAttribute('stroke-dashoffset', C * (1 - pct));
+  const note = $('#planNote'); if (note) note.textContent = `${weekdayOf(U.mealsDate)} · ${t.done} of ${t.n} meals ticked off`;
 }
 
 /* ================= Shopping ================= */
 const SHOP = {
-  month: [
-    { g: 'Meat', note: 'Defrost before cooking. Daily portions: 200g chicken, 150g mince', items: [['chicken', 'Chicken thighs, boneless and skinless', '6 × 1kg'], ['mince', 'Beef mince, 10% fat', '9 × 500g']] },
-    { g: 'Frozen', items: [['berries', 'Mixed berries', '4 × 750g']] },
-    { g: 'Cupboard', items: [['rice', 'Rice', '5kg bag'], ['dates', 'Medjool dates', '~2kg (90)'], ['honey', 'Honey', '2 × 340g'], ['oil', 'Olive oil', '2 × 500ml'], ['seasoning', 'Smoked paprika, garlic powder, onion powder, mixed herbs, rosemary, black pepper', '1 of each'], ['soy', 'Soy sauce', '1 bottle'], ['butter', 'Butter', '3 × 250g']] },
+  month: [],
+  week: [
+    ['eggs', 'Eggs', ''],
+    ['potatoes', 'Potatoes', ''],
+    ['sweetpotato', 'Sweet potato', ''],
+    ['rice', 'Rice', ''],
+    ['chickenbreast', 'Chicken breast', ''],
+    ['beef', 'Beef', ''],
+    ['steak', 'Steak', ''],
+    ['salmon', 'Salmon', ''],
+    ['whitefish', 'White fish', ''],
+    ['tuna', 'Tuna cans', ''],
+    ['broccoli', 'Broccoli', ''],
+    ['carrots', 'Carrots', ''],
+    ['mayo', 'Mayonnaise', ''],
+    ['corn', 'Sweet corn', ''],
+    ['cottage', 'Cottage cheese', ''],
   ],
-  week: [['bananas', 'Bananas', '14–15'], ['grapes', 'Grapes', '~1.1kg'], ['yogurt', 'Greek yogurt, full-fat', '2 × 1kg'], ['eggs', 'Eggs', '15 tray'], ['potatoes', 'Potatoes', '6kg']],
 };
 const SHOP_STORES = [{ id: 'haris', name: 'Haris & Co' }, { id: 'morrisons', name: 'Morrisons' }, { id: 'veg', name: 'Veg market' }];
 const ALI_STORES = [
@@ -1296,32 +1188,30 @@ const ALI_STORES = [
   { id: 'papaya', name: 'Papaya Food Market' },
 ];
 const SHOP_AT = {
-  chicken: ['haris', 'morrisons'], mince: ['haris', 'morrisons'],
-  berries: ['morrisons'],
-  rice: ['haris'], dates: ['haris', 'morrisons'],
-  honey: ['morrisons', 'haris'], oil: ['haris', 'morrisons'],
-  seasoning: ['morrisons', 'haris'], soy: ['morrisons', 'haris'], butter: ['morrisons'],
-  bananas: ['veg', 'morrisons'], grapes: ['veg', 'morrisons'],
-  yogurt: ['morrisons'], eggs: ['morrisons', 'veg'], potatoes: ['veg', 'morrisons'],
+  chickenbreast: ['haris', 'morrisons'],
+  beef: ['haris', 'morrisons'], steak: ['haris', 'morrisons'],
+  salmon: ['haris', 'morrisons'], whitefish: ['haris', 'morrisons'], tuna: ['haris', 'morrisons'],
+  eggs: ['morrisons', 'veg'], potatoes: ['veg', 'morrisons'], sweetpotato: ['veg', 'morrisons'],
+  broccoli: ['veg', 'morrisons'], carrots: ['veg', 'morrisons'], corn: ['veg', 'morrisons'],
+  rice: ['haris', 'morrisons'], mayo: ['morrisons'], cottage: ['morrisons'],
 };
 const SHOP_AT_ALI = {
-  chicken: ['elsayed', 'hashems'], mince: ['elsayed', 'hashems'],
-  berries: ['hashems', 'papaya'],
-  rice: ['hashems', 'papaya'], dates: ['hashems', 'papaya'],
-  honey: ['hashems', 'papaya'], oil: ['hashems', 'papaya'],
-  seasoning: ['hashems', 'papaya'], soy: ['hashems', 'papaya'], butter: ['hashems', 'papaya'],
-  bananas: ['papaya'], grapes: ['papaya'],
-  yogurt: ['hashems', 'papaya'], eggs: ['hashems', 'papaya'], potatoes: ['papaya'],
+  chickenbreast: ['elsayed', 'hashems'],
+  beef: ['elsayed', 'hashems'], steak: ['elsayed', 'hashems'],
+  salmon: ['elsayed', 'hashems'], whitefish: ['elsayed', 'hashems'], tuna: ['hashems', 'papaya'],
+  eggs: ['hashems', 'papaya'], potatoes: ['papaya'], sweetpotato: ['papaya'],
+  broccoli: ['papaya'], carrots: ['papaya'], corn: ['papaya'],
+  rice: ['hashems', 'papaya'], mayo: ['hashems', 'papaya'], cottage: ['hashems', 'papaya'],
 };
 const SHOP_WHERE = [
-  '<b>Haris & Co</b> for halal chicken and mince, and for bulk rice, dates and cupboard staples.',
-  '<b>Morrisons</b> for frozen berries, Greek yogurt, soy sauce, honey, butter and eggs.',
-  '<b>Veg market</b> for bananas, grapes and potatoes — usually cheaper than the supermarket.',
+  '<b>Haris & Co</b> for chicken breast, beef, steak, salmon, white fish and rice.',
+  '<b>Morrisons</b> for eggs, tuna, mayonnaise, cottage cheese and the rest of the week.',
+  '<b>Veg market</b> for potatoes, sweet potato, broccoli, carrots and sweet corn.',
 ];
 const SHOP_WHERE_ALI = [
-  '<b>El-Sayed Meat Market</b>, 26018 Ford Rd, Dearborn Heights, MI 48127, for halal chicken and mince.',
-  '<b>Hashem’s Roastery & Meat Market</b>, 26509 Ford Rd, Dearborn Heights, MI 48127, for halal meat and the cupboard shop.',
-  '<b>Papaya Food Market</b>, 25633 W Warren Ave, Dearborn Heights, MI 48127, for fruit, potatoes and groceries.',
+  '<b>El-Sayed Meat Market</b>, 26018 Ford Rd, Dearborn Heights, MI 48127, for chicken breast, beef, steak, salmon and white fish.',
+  '<b>Hashem’s Roastery & Meat Market</b>, 26509 Ford Rd, Dearborn Heights, MI 48127, for meat and the cupboard shop.',
+  '<b>Papaya Food Market</b>, 25633 W Warren Ave, Dearborn Heights, MI 48127, for potatoes, sweet potato, vegetables and groceries.',
   'No prices are listed. UK prices are not used.',
 ];
 function forAli() { return ACTIVE === 'ali'; }
@@ -1385,24 +1275,8 @@ function fmtVol(kg) {
 function shopStoreList() { return forAli() ? ALI_STORES : SHOP_STORES; }
 function shopAtMap() { return forAli() ? SHOP_AT_ALI : SHOP_AT; }
 function shopWhereList() { return forAli() ? SHOP_WHERE_ALI : SHOP_WHERE; }
-const SHOP_PREP = ['Portion the meat for the month and freeze it: 200g chicken, 150g mince.', 'Defrost the mince (and the chicken) in the fridge before you cook.', 'Keep potatoes in a cool, dark cupboard away from onions.', 'Rice goes in the rice cooker. Cool it within an hour: 1 box in the fridge, freeze the rest. Cooked rice shouldn’t sit in the fridge more than a day.'];
-const SHOP_DO = {
-  chicken: ['A 1kg pack is five 200g portions. One cook is 800g, four portions.', 'From the pack, bag 800g for the cook you are doing now, or for the next cook.', 'Bag the leftover 200g on its own, raw, and freeze it. Four of those leftover bags are another cook.', 'The night before a cook, move one 800g bag into the fridge. Don’t cook it from frozen.'],
-  mince: ['A cook is 600g, four portions of 150g. Defrost that 600g in the fridge before it goes in the air fryer.', 'A 500g pack is 50g short of four portions. Weigh 150g bags and top a short bag up from the next pack, so every bag is 150g.', 'Freeze the bags raw. A cook is four bags.'],
-  berries: ['Leave the bags in the freezer. The snack takes 100g when you eat it.', 'If you thaw a handful, eat it. Don’t put it back in the freezer.'],
-  rice: ['Keep the bag sealed. Dinner is the only meal that uses it.', 'A cook is 4 rice-cooker cups, about 600g. That is four plates of 150g.', 'Rinse 2–3 times, water to the 4 line, pinch of salt. When it switches to warm, rest 10 minutes.', 'Cool it within an hour. 1 box in the fridge, freeze 3. Don’t leave cooked rice in the fridge more than a day.'],
-  dates: ['Sealed tub in the cupboard. 3 dates with the 2 bananas, 30–60 minutes before the gym.', 'The bag is about 90 dates, a month of this meal.'],
-  honey: ['Cupboard. On shop day, stir 20g into each of the 7 yogurt pots.', 'Seven pots use 140g. The jars cover the month.'],
-  oil: ['A chicken cook uses 40g in the glass bowl, with the paprika, salt, garlic powder, onion powder, mixed herbs and rosemary.', 'That is 10g on each plate.'],
-  seasoning: ['Chicken bowl: smoked paprika, salt, garlic powder, onion powder, mixed herbs and rosemary, with the 40g olive oil. No extra seasoning on the potatoes.', 'Mince bowl, for the 600g: 1 tsp salt, ½ tsp pepper, 1 tsp garlic powder, 1 tsp onion powder, 1–2 tsp smoked paprika. Mixed herbs if you want them.'],
-  soy: ['Optional splash in the mince bowl. Fridge after you open it.'],
-  butter: ['A dinner cook uses 80g, stirred into the mince after you pour the fat off.', 'That is 20g a plate. Fry the 2 eggs fresh, without adding to that 80g.'],
-  bananas: ['Leave them out. 2 a day, with 3 dates, 30–60 minutes before the gym.', 'A week is 14–15. If a bunch ripens too fast, the fridge slows it for a couple of days. Don’t freeze them for this meal.'],
-  grapes: ['Keep them whole in the fridge. 150g goes in the yogurt bowl when you eat it.', 'A week is about 1.1kg. Don’t freeze them.'],
-  yogurt: ['On shop day, set out 7 pots. 250g yogurt and 20g honey in each. Lid on, straight in the fridge.', 'Seven pots use 1,750g, so one 1kg tub is spare. Add the fruit when you eat. Don’t freeze the pots.'],
-  eggs: ['Fridge. 2 eggs fried fresh on each dinner, after the mince and rice are hot.', 'They don’t go in the freezer boxes. A tray of 15 is a week, plus one spare.'],
-  potatoes: ['Cool, dark cupboard, away from onions. A week is 6kg.', 'Chicken and potatoes: a cook is 2.2kg, four portions of 550g. Weigh that out for the cook. The rest stays in the cupboard.', 'Post-gym is separate: 320g a day, air fried on its own. It is not the potatoes in the chicken boxes. Three of those is 960g.'],
-};
+const SHOP_PREP = [];
+const SHOP_DO = {};
 const weekStart = d => addDays(d, -mod(parseISO(d).getDay() - 1, 7)); // Monday
 function shopSync() { const ws = weekStart(today()); if (S.shop.weekOf !== ws) { S.shop.week = {}; S.shop.weekOf = ws; save(); } }
 const monthItems = () => SHOP.month.flatMap(g => g.items);
@@ -1460,15 +1334,15 @@ function renderShop() {
   const filtBar = `<div class="shop-filt" role="tablist" aria-label="Filter by store">${[{ id: 'all', name: 'All' }, ...shopStoreList()].map(s =>
     `<button class="chip${filt === s.id ? ' on' : ''}" data-act="shop-filter" data-store="${s.id}">${esc(s.name)}</button>`).join('')}</div>`;
   $('#view-shop').innerHTML = `
-    <div class="panel shop-sum"><div class="grow"><div class="card-kicker">30 days · Lean bulk, phase 1</div>
+    <div class="panel shop-sum"><div class="grow"><div class="card-kicker">This week</div>
       <div class="sum-cals"><span data-count="all-got" style="color:inherit;font-size:inherit">${all}</span> <span>of <span data-count="all-n" style="font-size:inherit">${total}</span> in the trolley</span></div></div>
       <div class="shop-bar"><i data-count="bar" style="transform:scaleX(${total ? all / total : 0})"></i></div></div>
     ${filtBar}
     ${monthVis.length ? card('shop-month', 'Big monthly shop', cnt(m), 'Meat, frozen and cupboard', monthBody) : ''}
-    ${weekVis.length ? card('shop-week', 'Weekly fresh top-up', cnt(w), 'Every week ×4, buy fresh so nothing goes off', weekBody) : ''}
+    ${weekVis.length ? card('shop-week', 'This week', cnt(w), 'Foods from the 7-day meals', weekBody) : ''}
     ${filt === 'all' ? card('shop-extras', 'Your extras', x.n ? cnt(x) : '<span class="faint">—</span>', x.n ? 'Things you’ve added' : 'Add anything else you need', extraBody) : ''}
     ${tips('shop-where', 'Where to shop', '', shopWhereList())}
-    ${tips('shop-prep', 'Prep tips', 'Freezing, defrosting, batch cooking', SHOP_PREP)}`;
+    `;
 }
 function refreshShopCounts() {
   const m = shopCount('month'), w = shopCount('week'), x = shopCount('extras'), all = m.got + w.got + x.got, total = m.n + w.n + x.n;
@@ -2991,7 +2865,6 @@ views.addEventListener('click', e => {
       const id = a.closest('[data-meal]') && a.closest('[data-meal]').dataset.meal;
       if (id) openEye(id); break;
     }
-    case 'recipe': e.stopPropagation(); openRecipe(a.dataset.recipe); break;
     case 'sum': { const box = $('#mealSummary'); U.sumOpen = !U.sumOpen; box.classList.toggle('open', U.sumOpen); break; }
     case 'nudge': dismissHint(a.dataset.id); break;
     case 'shop-filter': {
@@ -3106,15 +2979,10 @@ views.addEventListener('click', e => {
       if (cycleDay(d) === k && untouchedWorkout(S.workouts[d])) S.workouts[d] = { day: k, exercises: fromTemplate(k) };
       commit(); toast(`${DAYNAME[k]} template saved`); break;
     }
-    case 'add-meal': {
-      const ms = materialize(U.mealsDate); const m = { id: uid(), name: 'New meal', cals: 0, items: '', p: 0, c: 0, f: 0, done: false };
-      ms.push(m); U.open.add(m.id); U.justAdded = m.id; commit(`[data-meal="${m.id}"] [data-mf="name"]`);
-      const inp = $(`[data-meal="${m.id}"] [data-mf="name"]`); if (inp) setTimeout(() => inp.select(), 80); break;
-    }
-    case 'del-meal': leave(item, () => { S.days[U.mealsDate].meals = materialize(U.mealsDate).filter(m => m.id !== mealId); commit(); }); break;
-    case 'save-plan': {
-      S.plan = getMeals(U.mealsDate).map(m => Object.assign({ id: m.id, name: m.name, cals: num(m.cals), items: m.items || '', p: num(m.p), c: num(m.c), f: num(m.f) }, m.tag ? { tag: m.tag } : {}));
-      save(); refreshMealSummary(); toast('Saved as your daily plan'); break;
+    case 'add-meal': case 'del-meal': case 'save-plan': break;
+    case 'week-day': {
+      U.mealsDate = dateInWeekOf(U.mealsDate, a.dataset.day);
+      render(); break;
     }
     case 'day': case 'today': {
       const k = a.dataset.kind, prop = k === 'meals' ? 'mealsDate' : 'gymDate';
@@ -3160,11 +3028,7 @@ views.addEventListener('click', e => {
 views.addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.mf) {
-    const item = t.closest('[data-meal]'), m = findMeal(U.mealsDate, item.dataset.meal), f = t.dataset.mf;
-    m[f] = (f === 'name' || f === 'items') ? t.value : num(t.value); save();
-    const tmp = document.createElement('div'); tmp.innerHTML = mealHead(m);
-    const head = $('.item-head', item); head.querySelector('.item-main').replaceWith(tmp.querySelector('.item-main')); head.querySelector('.item-val').replaceWith(tmp.querySelector('.item-val'));
-    refreshMealSummary();
+    return;
   } else if (t.dataset.sf) {
     const item = t.closest('[data-ex]'), ex = getWorkout(U.gymDate).exercises.find(x => x.id === item.dataset.ex);
     const row = t.closest('[data-set]');
@@ -3236,19 +3100,16 @@ function computeHints(at) {
   at = at || now();
   const d = iso(at), t = at.getHours() * 60 + at.getMinutes(), G = gymMin(), day = cycleDay(d), train = day !== 'rest';
   const ms = getMeals(d), tag = k => ms.find(m => m.tag === k), open = m => m && !m.done;
-  const m1 = tag('m1'), m2 = tag('snack'), m3 = tag('pre'), m4 = tag('post'), m5 = tag('dinner');
+  const breakfast = tag('breakfast'), lunch = tag('lunch'), dinner = tag('dinner');
   const w = S.workouts[d], started = !!(w && w.start), finished = !!(w && w.end), live = started && !finished;
-  const tot = mealTotals(d), goal = goalKcal(tot), out = [];
+  const out = [];
   const add = (id, text, tabs) => out.push({ id, text, tabs: tabs || ['meals', 'gym'] });
   if (t >= 300 && t < 690 && !S.bodyweight.some(b => b.date === d)) add('weigh', 'Weigh in now: after the toilet, before food', ['meals', 'progress']);
   if (live) add('live', 'Tick each set and your rest timer starts by itself', ['gym']);
   if (!started && t >= G - 20 && t < G + 45) add('soon', t < G ? `Gym in ${G - t} min. Open Gym and tap Start` : 'Gym time. Open Gym and tap Start');
-  if (train && !started && open(m3) && t >= G - 75 && t < G + 15) add('carbs', 'Get your carbs in: bananas + dates, 30–60 mins before the gym');
-  if (open(m1) && t >= 750 && t < (train ? G - 75 : 1080)) add('m1', train ? `No ${m1.name.toLowerCase()} yet. Get it in so you’re fuelled for ${S.gym.time}` : `${m1.name} still to go today`, ['meals']);
-  if (open(m2) && t >= 900 && t < (train ? G - 75 : 1140)) add('m2', 'Snack time: Greek yogurt, berries, grapes and honey', ['meals']);
-  if (train && open(m4) && !live && (finished || t >= G + 90) && t < 1410) add('post', 'Straight after the gym: 320g air-fried potatoes');
-  if (open(m5) && !live && t >= (train ? Math.max(G + 120, 1170) : 1140) && t < 1410 && (!train || !open(m4) || t >= G + 180)) add('dinner', `Dinner time: your biggest meal, ${fmtInt(num(m5.cals))} kcal`, ['meals']);
-  if (t >= 1200 && t < 1440 && goal) add('kcal', tot.eaten < goal ? `${fmtInt(goal - tot.eaten)} kcal left to hit ${fmtInt(goal)} today` : `All ${fmtInt(goal)} kcal in today. Nice work`, ['meals']);
+  if (open(breakfast) && t >= 420 && t < 690) add('breakfast', `Breakfast: ${breakfast.items}`, ['meals']);
+  if (open(lunch) && t >= 720 && t < 960) add('lunch', `Lunch: ${lunch.items}`, ['meals']);
+  if (open(dinner) && !live && t >= 1080 && t < 1410) add('dinner', `Dinner: ${dinner.items}`, ['meals']);
   const off = hintState().off;
   return out.filter(h => !off.includes(h.id));
 }
@@ -3531,11 +3392,7 @@ function interpret(raw) {
 
   // Add meal (with optional kcal)
   if ((m = s.match(new RegExp(`^(?:add|new|create)\\s+(?:a\\s+)?(?:meal\\s+(?:called\\s+)?)?(.+?)(?:\\s+(?:with|at|of|is)?\\s*${NUM}\\s*kcal)?$`))) && (/\bmeal\b/.test(s) || m[2] || /\b(breakfast|lunch|dinner|snack|supper|shake|brunch|pre workout|post workout)\b/.test(s)) && !/\b(measurement|measure)\b/.test(s)) {
-    const date = U.mealsDate, ms = materialize(date), name = titleCase(m[1].replace(/\bmeal\b/, '').trim() || 'Meal');
-    const dup = ms.find(x => x.name.toLowerCase() === name.toLowerCase());
-    if (dup) { if (m[2]) dup.cals = +m[2]; return { msg: `${dup.name} is already on today${m[2] ? ', set to ' + fmtInt(+m[2]) + ' kcal' : ''}`, tab: 'meals' }; }
-    const meal = { id: uid(), name, cals: m[2] ? +m[2] : 0, items: '', p: 0, c: 0, f: 0, done: false }; ms.push(meal);
-    return { msg: `Added ${name}${meal.cals ? ', ' + fmtInt(meal.cals) + ' kcal' : ''}`, tab: 'meals' };
+    return { fail: 'Meals come from the 7-day plan. Tick breakfast, lunch or dinner.' };
   }
 
   // Set a meal's calories: "breakfast is 600 calories"
@@ -3554,9 +3411,8 @@ function interpret(raw) {
     if (tg.kind === 'shop') return shopResult(tg.x, true);
     const meal = tg.kind === 'meal' ? tg.x : null; if (tg.q) q = tg.q;
     U.mealsDate = date;
-    if (meal) { const mm = findMeal(date, meal.id); mm.done = true; if (cals) mm.cals = cals; return { msg: `Ticked off ${meal.name}${num(mm.cals) ? ', ' + fmtInt(num(mm.cals)) + ' kcal' : ''}`, tab: 'meals' }; }
-    if (cals) { const name = titleCase(q.replace(/\b(a|an|some|my)\b/g, ' ')); materialize(date).push({ id: uid(), name, cals, items: '', p: 0, c: 0, f: 0, done: true }); return { msg: `Added and ticked ${name}, ${fmtInt(cals)} kcal`, tab: 'meals' }; }
-    return { fail: `No meal or shopping item called “${q}”. Add calories to log a meal, e.g. “had a protein shake 250 calories”` };
+    if (meal) { const mm = findMeal(date, meal.id); mm.done = true; return { msg: `Ticked off ${meal.name}`, tab: 'meals' }; }
+    return { fail: `No meal or shopping item called “${q}”.` };
   }
 
   // Measurements: "waist 34", "add measurement neck 15.5", "my arms are 15 inches"
@@ -3715,41 +3571,6 @@ let eyeFrom = null, eyeDrag = null;
 function eyeSteps(g, which) {
   const at = g.boxAt || [];
   return g.steps.filter((_, i) => which === 'box' ? at.includes(i) : !at.includes(i));
-}
-function openRecipe(id) {
-  const r = RECIPES.find(x => x.id === id); if (!r) return;
-  const card = document.querySelector(`[data-recipe="${id}"]`);
-  const pop = $('#eyePop'), panel = $('#eyeCard');
-  panel.innerHTML = `<div class="eye-bar"><div class="card-kicker">Recipe</div><button type="button" class="eye-x" data-eye-close>${I.x}<span>Close</span></button></div>
-    <div class="eye-scroll" id="eyeScroll">
-      <h2 id="eyeTitle">${esc(r.name)}</h2>
-      <section class="g-block"><h3>Ingredients</h3><p class="g-lead">${esc(r.items)}</p></section>
-      <section class="g-block"><h3>Method</h3><ol class="g-steps">${r.steps.map(step => `<li>${esc(step)}</li>`).join('')}</ol></section>
-      <p class="recipe-tip"><b>Tip:</b> ${esc(r.tip)}</p>
-    </div>`;
-  const rect = card ? card.getBoundingClientRect() : { top: 120, left: 16, width: 300, height: 88 };
-  eyeFrom = rect;
-  pop.hidden = false;
-  panel.style.transition = 'none';
-  panel.style.transform = 'none';
-  panel.style.top = rect.top + 'px';
-  panel.style.left = rect.left + 'px';
-  panel.style.width = rect.width + 'px';
-  panel.style.height = Math.max(72, Math.min(rect.height, 140)) + 'px';
-  panel.style.opacity = '0.55';
-  pop.classList.add('open');
-  const go = () => {
-    const wide = Math.min(window.innerWidth - 24, 496);
-    panel.style.transition = '';
-    panel.style.top = '8vh';
-    panel.style.left = ((window.innerWidth - wide) / 2) + 'px';
-    panel.style.width = wide + 'px';
-    panel.style.height = '80vh';
-    panel.style.opacity = '1';
-  };
-  if (reduceMotion()) go();
-  else requestAnimationFrame(() => requestAnimationFrame(go));
-  const sc = $('#eyeScroll'); if (sc) sc.scrollTop = 0;
 }
 function openEye(id) {
   const meal = findMeal(U.mealsDate, id); if (!meal) return;
@@ -4637,7 +4458,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v64';
+const APP_BUILD = 'peakfit-v65';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
