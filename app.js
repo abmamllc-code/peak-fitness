@@ -551,8 +551,8 @@ function matchesPlan(date) {
   return a.length === b.length && a.every((m, i) => m.name === b[i].name && (m.items || '') === (b[i].items || ''));
 }
 function dateInWeekOf(date, dayName) {
-  const want = DOWL.indexOf(dayName);
-  const cur = parseISO(date).getDay();
+  const want = WEEK_ORDER.indexOf(dayName);
+  const cur = mod(parseISO(date).getDay() - 1, 7);
   return addDays(date, want - cur);
 }
 function mealTotals(date) {
@@ -1215,6 +1215,63 @@ const SHOP_WHERE_ALI = [
   'No prices are listed. UK prices are not used.',
 ];
 function forAli() { return ACTIVE === 'ali'; }
+const LB_PER_KG = 2.20462;
+const CM_PER_IN = 2.54;
+function useLb() { return forAli(); }
+function plateLb(kg) { return Math.round(num(kg) * LB_PER_KG * 2) / 2; }
+function bodyLb(kg) { return Math.round(num(kg) * LB_PER_KG * 10) / 10; }
+function e1Lb(kg) { return Math.round(num(kg) * LB_PER_KG); }
+function wUnit() { return useLb() ? 'lb' : 'kg'; }
+function fmtPlate(kg) {
+  const w = useLb() ? plateLb(kg) : num(kg);
+  if (!(w > 0)) return '';
+  return w % 1 ? fmt(w, 1) : String(Math.round(w));
+}
+function fieldWeight(kg) {
+  if (!(num(kg) > 0)) return '';
+  return useLb() ? fmtPlate(kg) : String(num(kg));
+}
+function readPlate(raw, stored) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (text === '') return '';
+  if (!useLb()) return num(text);
+  const shown = num(stored) > 0 ? plateLb(stored) : null;
+  const typed = num(text);
+  if (shown != null && Math.abs(typed - shown) < 0.001) return num(stored);
+  return (Math.round(typed * 2) / 2) / LB_PER_KG;
+}
+function readBody(raw, stored) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text || !(num(text) > 0)) return 0;
+  if (!useLb()) return round1(num(text));
+  const typed = Math.round(num(text) * 10) / 10;
+  if (num(stored) > 0 && typed === bodyLb(stored)) return num(stored);
+  return typed / LB_PER_KG;
+}
+function heightInches(cm) { return Math.round(num(cm) / CM_PER_IN); }
+function heightLabel(cm) {
+  if (!(num(cm) > 0)) return '';
+  const inches = heightInches(cm);
+  return Math.floor(inches / 12) + "'" + (inches % 12) + '"';
+}
+function readHeight(ft, inch, stored) {
+  const inches = Math.round(num(ft) * 12 + num(inch));
+  if (!(inches > 0)) return null;
+  if (num(stored) > 0 && heightInches(stored) === inches) return num(stored);
+  return Math.round(inches * CM_PER_IN * 10) / 10;
+}
+function shownSeries(points, mode) {
+  if (!useLb()) return points || [];
+  return (points || []).map(p => ({
+    date: p.date,
+    value: mode === 'body' ? bodyLb(p.value) : mode === 'plate' ? plateLb(p.value) : e1Lb(p.value),
+    reps: p.reps,
+  }));
+}
+function fmtVol(kg) {
+  const v = useLb() ? num(kg) * LB_PER_KG : num(kg);
+  return v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmtInt(v);
+}
 function shopStoreList() { return forAli() ? ALI_STORES : SHOP_STORES; }
 function shopAtMap() { return forAli() ? SHOP_AT_ALI : SHOP_AT; }
 function shopWhereList() { return forAli() ? SHOP_WHERE_ALI : SHOP_WHERE; }
