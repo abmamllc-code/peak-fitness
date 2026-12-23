@@ -275,7 +275,7 @@ function renameCalf(templates) {
   return changed;
 }
 const SEED_TEMPLATES = () => ({
-  push: ['smith', 'fly', 'mdip', 'latraise', 'curl', 'dblat', 'preacher'].map(TX),
+  push: ['smith', 'fly', 'latraise', 'curl', 'dblat', 'preacher'].map(TX),
   pull: ['dsrow', 'pulldown', 'cablerow', 'rope', 'ohrope', 'revfly'].map(TX),
   legs: LEG_BASE.map(TX),
 });
@@ -319,6 +319,23 @@ function isCurrentPpl(templates) {
 function isPushWithoutDips(templates) {
   const keys = (templates && templates.push || []).map(t => t && t.key);
   return keys.join(',') === 'smith,fly,latraise,curl,dblat,preacher';
+}
+function isDipPush(templates) {
+  const keys = (templates && templates.push || []).map(t => t && t.key);
+  return keys.join(',') === 'smith,fly,mdip,latraise,curl,dblat,preacher';
+}
+function dropPushDip(templates) {
+  if (!templates || !Array.isArray(templates.push)) return false;
+  const next = templates.push.filter(t => t && t.key !== 'mdip' && normExName(t.name) !== 'machine seated dip');
+  if (next.length === templates.push.length) return false;
+  templates.push = next;
+  return true;
+}
+function isPushDipExercise(ex) {
+  if (!ex) return false;
+  if (ex.key === 'mdip') return true;
+  const name = normExName(ex.name);
+  return name === 'machine seated dip' || name === 'seated dip' || name === 'dip machine' || name === 'machine dip' || name === 'seated dip machine';
 }
 
 function blank() {
@@ -373,14 +390,15 @@ function normalizeAthlete(d) {
     });
     const seedTemplates = SEED_TEMPLATES();
     const seedNames = new Set(['push', 'pull', 'legs'].flatMap(d => seedTemplates[d].map(t => normExName(t.name))));
-    const newShape = { push: 7, pull: 6, legs: 7 };
+    const newShape = { push: 6, pull: 6, legs: 7 };
     const namesMatchNew = ['push', 'pull', 'legs'].every(d => {
       const list = out.gym.templates[d] || [];
       return list.length === newShape[d] && list.every(t => seedNames.has(normExName(t.name)));
     });
-    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || isCurrentPpl(out.gym.templates) || isPushWithoutDips(out.gym.templates) || namesMatchNew)) {
+    if (programmeSignature(out.gym.templates) !== programmeSignature(seedTemplates) && (isOldProgramme(out.gym.templates) || isPreviousPpl(out.gym.templates) || isTbarPpl(out.gym.templates) || isCsrowPpl(out.gym.templates) || isDsrowPpl(out.gym.templates) || isCurrentPpl(out.gym.templates) || isDipPush(out.gym.templates) || isPushWithoutDips(out.gym.templates) || namesMatchNew)) {
       out.gym.templates = seedTemplates;
     }
+    dropPushDip(out.gym.templates);
     renameLegPress(out.gym.templates);
     renameHinge(out.gym.templates);
     renameCalf(out.gym.templates);
@@ -463,7 +481,9 @@ function bootProfiles() {
     const newGym = JSON.stringify(next.gym.templates || {});
     const oldPlan = JSON.stringify(p.data.plan || []);
     const newPlan = JSON.stringify(next.plan || []);
-    if (oldGym !== newGym || (id === 'ali' && oldPlan !== newPlan)) { p.data = next; dirty = true; }
+    const oldWork = JSON.stringify(p.data.workouts || {});
+    const newWork = JSON.stringify(next.workouts || {});
+    if (oldGym !== newGym || oldWork !== newWork || (id === 'ali' && oldPlan !== newPlan)) { p.data = next; dirty = true; }
   });
   ACTIVE = STORE.picked && STORE.activeId ? STORE.activeId : null;
   if (dirty) persistStore();
@@ -477,6 +497,8 @@ function overlayAliProgramme(data) {
   }
   if (Array.isArray(src.plan)) data.plan = JSON.parse(JSON.stringify(src.plan));
   if (src.targets) data.targets = JSON.parse(JSON.stringify(src.targets));
+  if (data.gym && data.gym.templates) dropPushDip(data.gym.templates);
+  alignLiveSessions(data.workouts, data.gym && data.gym.templates);
   return data;
 }
 function load() {
@@ -659,6 +681,7 @@ function syncSession(w, tpl) {
     }
   });
   const keepLogged = ex => {
+    if (w.day === 'push' && isPushDipExercise(ex)) { changed = true; return; }
     const logged = (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0));
     if (!logged) { changed = true; return; }
     if (num(ex.rest) !== 180) { ex.rest = 180; changed = true; }
@@ -4458,7 +4481,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v65';
+const APP_BUILD = 'peakfit-v66';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
