@@ -802,6 +802,17 @@ body.guiding .rest-t{font-size:26px;font-weight:800}
 .ing-h{font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
 .ing-r{padding:12px 0;border-top:1px solid var(--line);font-size:15px}
 .ing-r span:first-child{font-weight:700}
+.bf-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bf-grid label{display:flex;flex-direction:column;gap:6px;font-size:12px;font-weight:700;color:var(--text-muted)}
+.bf-grid .field{height:48px}
+.bf-hint{margin:12px 0 0;font-size:12.5px;line-height:1.4;color:var(--text-muted)}
+.bf-preview{display:flex;align-items:baseline;justify-content:space-between;margin-top:14px}
+.bf-preview span{font-size:13px;font-weight:700;color:var(--text-muted)}
+.bf-preview strong{font-size:32px;font-weight:800;letter-spacing:-.03em;color:var(--gold);font-variant-numeric:tabular-nums}
+.bf-save{width:100%;height:56px;margin-top:12px;font-size:16px;font-weight:800}
+.bf-history{margin-top:14px}
+.td-bf{margin:0 0 8px;font-size:16px}
+.td-bf b{font-size:28px;letter-spacing:-.03em}
 #view-shop .srow{display:flex;gap:12px;align-items:flex-start;padding:16px 8px 18px;border-top:1px solid var(--line)}
 #view-shop .shop-copy{flex:1;min-width:0}
 #view-shop .item-title{font-size:18px;font-weight:800;white-space:normal}
