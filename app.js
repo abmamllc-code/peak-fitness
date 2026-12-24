@@ -350,8 +350,7 @@ function blank() {
     saved: [],                          // earlier sessions kept when a second workout starts the same day
     bodyweight: [],                     // [ {id,date,value} ] (kg)
     heightCm: null,                     // centimetres; both profiles show feet and inches
-    calipers: [],                       // [ {id,date,chest,abdomen,thigh,age,bf} ]
-    caliperAge: null,                   // last age used for the 3-site reading
+    bodyFat: [],                        // [ {id,date,bf} ] scale body fat %
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
   };
@@ -371,8 +370,7 @@ function normalizeAthlete(d) {
       saved: Array.isArray(d.saved) ? d.saved.filter(w => w && w.date && w.id) : [],
       bodyweight: Array.isArray(d.bodyweight) ? d.bodyweight : [],
       heightCm: num(d.heightCm) > 0 ? num(d.heightCm) : null,
-      calipers: Array.isArray(d.calipers) ? d.calipers.filter(r => r && r.date && num(r.bf) > 0) : [],
-      caliperAge: num(d.caliperAge) > 0 ? Math.round(num(d.caliperAge)) : null,
+      bodyFat: bodyFatFromSaved(d),
       measure: Object.assign(b.measure, d.measure || {}),
       xp: {
         total: d.xp && num(d.xp.total) || 0,
@@ -1163,7 +1161,7 @@ function renderMeals() {
   $('#view-meals').innerHTML = `${dayswitch('meals', date, true)}
     ${weekSwitch(date)}
     ${hintSlot('meals')}
-    <div class="panel sumcard mock-sum" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div></div>
+    <div class="panel sumcard mock-sum${t.n && t.done === t.n ? ' is-complete' : ''}" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div></div>
     ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}
     <p class="foot-note" id="planNote">${esc(weekdayOf(date))} · ${t.done} of ${t.n} meals ticked off</p>`;
 }
@@ -1171,10 +1169,11 @@ function mealSummaryInner(date) {
   const t = mealTotals(date);
   const pct = t.n ? t.done / t.n : 0;
   const C = 2 * Math.PI * 42;
-  return `<div class="ring"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle class="bar" cx="50" cy="50" r="42" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
+  return `<div class="ring${pct >= 1 ? ' is-complete' : ''}"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="42"/><circle class="bar" cx="50" cy="50" r="42" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct)}"/></svg>
       <div class="ring-label"><div class="ring-pct">${Math.round(pct * 100)}%</div></div></div>
     <div class="sum-main"><div class="sum-cals">${esc(weekdayOf(date))}</div>
-      <div class="sum-sub">${t.done} of ${t.n} meal${t.n === 1 ? '' : 's'} ticked off${t.n && t.done === t.n ? ', all done' : ''}</div></div>`;
+      <div class="sum-sub">${t.done} of ${t.n} meal${t.n === 1 ? '' : 's'} ticked off${t.n && t.done === t.n ? ', all done' : ''}</div>
+      ${peakMeter(pct, 'Meals ticked off')}</div>`;
 }
 function refreshMealSummary() {
   const box = $('#mealSummary'); if (!box) return;
@@ -1184,6 +1183,8 @@ function refreshMealSummary() {
   box.querySelector('.sum-main').replaceWith(tmp.querySelector('.sum-main'));
   $('.ring-pct', box).textContent = Math.round(pct * 100) + '%';
   if (bar) bar.setAttribute('stroke-dashoffset', C * (1 - pct));
+  const ring = $('.ring', box); if (ring) ring.classList.toggle('is-complete', pct >= 1);
+  box.classList.toggle('is-complete', pct >= 1);
   const note = $('#planNote'); if (note) note.textContent = `${weekdayOf(U.mealsDate)} · ${t.done} of ${t.n} meals ticked off`;
 }
 
@@ -1363,7 +1364,7 @@ function renderShop() {
   $('#view-shop').innerHTML = `
     <div class="panel shop-sum"><div class="grow"><div class="card-kicker">This week</div>
       <div class="sum-cals"><span data-count="all-got" style="color:inherit;font-size:inherit">${all}</span> <span>of <span data-count="all-n" style="font-size:inherit">${total}</span> in the trolley</span></div></div>
-      <div class="shop-bar"><i data-count="bar" style="transform:scaleX(${total ? all / total : 0})"></i></div></div>
+      ${peakMeter(total ? all / total : 0, 'Shopping progress')}</div>
     ${filtBar}
     ${monthVis.length ? card('shop-month', 'Big monthly shop', cnt(m), 'Meat, frozen and cupboard', monthBody) : ''}
     ${weekVis.length ? card('shop-week', 'This week', cnt(w), 'Foods from the 7-day meals', weekBody) : ''}
@@ -1376,7 +1377,7 @@ function refreshShopCounts() {
   const set = (k, html) => { const el = $(`[data-count="${k}"]`); if (el) el.innerHTML = html; };
   set('shop-month', `${m.got}<small>of ${m.n}</small>`); set('shop-week', `${w.got}<small>of ${w.n}</small>`); if (x.n) set('shop-extras', `${x.got}<small>of ${x.n}</small>`);
   set('all-got', all); set('all-n', total);
-  const bar = $('[data-count="bar"]'); if (bar) bar.style.transform = `scaleX(${total ? all / total : 0})`;
+  const meter = $('.shop-sum .peak-meter'); if (meter) meter.outerHTML = peakMeter(total ? all / total : 0, 'Shopping progress');
 }
 
 /* ================= Gym view ================= */
@@ -1609,7 +1610,7 @@ function renderGymGuide(w) {
   const { order, idx } = guideAt(w);
   const step = order[idx], pct = Math.round((idx / Math.max(1, order.length - 1)) * 100);
   const bar = `<div class="g-top"><button class="pill g-close" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
-    <div class="g-bar" aria-hidden="true"><i style="width:${pct}%"></i></div>`;
+    ${peakMeter(pct / 100, 'Workout progress')}`;
   const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${idx === order.length - 1 ? 'Finish' : 'Next'}</button></div>`;
   const e = w.exercises[step.i], c = coachOf(e) || { name: e.name, muscles: 'Your lift', repText: (e.sets[0] && e.sets[0].target) || '', rest: e.rest, pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
   const repsTxt = (e.sets[0] && e.sets[0].target) || c.repText || '';
@@ -2759,34 +2760,89 @@ function avg7(bw) {
     return { date: p.date, value: round1(win.reduce((a, x) => a + num(x.value), 0) / win.length), n: win.length }; });
 }
 function sortByDate(a) { return a.slice().sort((x, y) => x.date < y.date ? -1 : x.date > y.date ? 1 : 0); }
-function defaultCaliperAge() { return ACTIVE === 'ali' ? 20 : 21; }
-function caliperAgeValue() { return num(S.caliperAge) > 0 ? Math.round(num(S.caliperAge)) : defaultCaliperAge(); }
-function bodyFatFromSkinfolds(chest, abdomen, thigh, age) {
-  const c = num(chest), a = num(abdomen), t = num(thigh), y = num(age);
-  if (!(c > 0) || !(a > 0) || !(t > 0) || !(y > 0)) return null;
-  const sum = c + a + t;
-  const bd = 1.10938 - 0.0008267 * sum + 0.0000016 * sum * sum - 0.0002574 * y;
-  if (!(bd > 0)) return null;
-  const bf = (495 / bd) - 450;
+function cleanBodyFat(v) {
+  const bf = Math.round(num(v) * 10) / 10;
   if (!isFinite(bf) || bf <= 0 || bf >= 70) return null;
-  return Math.round(bf * 10) / 10;
+  return bf;
 }
-function caliperReadings() {
-  return (S.calipers || []).filter(r => r && r.date && num(r.bf) > 0).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+function bodyFatFromSaved(d) {
+  const rows = Array.isArray(d && d.bodyFat) ? d.bodyFat : [];
+  const kept = bodyFatReadings(rows);
+  if (kept.length) return kept;
+  return bodyFatReadings(Array.isArray(d && d.calipers) ? d.calipers : []);
 }
-function caliperPreviewText(chest, abdomen, thigh, age) {
-  const bf = bodyFatFromSkinfolds(chest, abdomen, thigh, age);
-  return bf == null ? '—' : fmt(bf, 1) + '%';
+function bodyFatReadings(rows) {
+  const byDate = new Map();
+  (rows || []).forEach(r => {
+    if (!r || !r.date || cleanBodyFat(r.bf) == null) return;
+    byDate.set(r.date, { id: r.id || uid(), date: r.date, bf: cleanBodyFat(r.bf) });
+  });
+  return Array.from(byDate.values()).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
 }
-function refreshCaliperPreview() {
-  const form = $('[data-form="caliper"]');
-  const out = $('#bfPreview');
-  if (!form || !out) return;
-  out.textContent = caliperPreviewText(form.chest.value, form.abdomen.value, form.thigh.value, form.age.value);
-}
-function caliperHistoryHTML(rows, trainer) {
+function bodyFatDayLabel(date) { return date === today() ? 'Today' : shortDate(date); }
+function bodyFatHistoryHTML(rows, trainer) {
   if (!rows.length) return trainer ? '<p class="td-empty">No body fat readings</p>' : '';
-  return `<div class="history bf-history">${rows.slice().reverse().map(r => `<div class="hrow"><span class="d">${esc(trainer ? (prettyDate(r.date) || r.date) : dayLabel(r.date))}</span><span>${fmt(num(r.bf), 1)}% · ${fmt(num(r.chest), 1)} / ${fmt(num(r.abdomen), 1)} / ${fmt(num(r.thigh), 1)} mm</span></div>`).join('')}</div>`;
+  return `<div class="history bf-history">${rows.slice().reverse().map(r => `<div class="hrow"><span class="d">${esc(bodyFatDayLabel(r.date))}</span><span>${fmt(num(r.bf), 1)}%</span></div>`).join('')}</div>`;
+}
+function peakMeter(pct, label) {
+  const p = Math.max(0, Math.min(1, num(pct)));
+  const width = Math.round(p * 1000) / 10;
+  return `<div class="peak-meter${p >= 1 ? ' is-complete' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}" aria-label="${esc(label)}"><i style="width:${width}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b><b style="left:100%"></b></div>`;
+}
+function xpRank() {
+  const total = num(S.xp && S.xp.total);
+  const level = Math.floor(total / 200) + 1;
+  const into = total % 200;
+  return { level, into, need: 200, pct: into / 200, total };
+}
+function dayCheckin(date) {
+  const meals = getMeals(date);
+  const workout = S.workouts[date];
+  const rest = cycleDay(date) === 'rest';
+  const trained = !!(workout && (workout.end || (workout.exercises || []).some(ex => (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0)))));
+  return [
+    { id: 'meals', label: 'Meals', done: meals.length > 0 && meals.every(m => m.done) },
+    { id: 'workout', label: rest ? 'Rest day' : 'Workout', done: rest || trained },
+    { id: 'weigh', label: 'Weigh-in', done: (S.bodyweight || []).some(b => b && b.date === date && num(b.value) > 0) },
+    { id: 'bf', label: 'Body fat', done: (S.bodyFat || []).some(r => r && r.date === date && cleanBodyFat(r.bf) != null) },
+  ];
+}
+function checkinStreak() {
+  let n = 0, d = dayCheckin(today()).every(s => s.done) ? today() : addDays(today(), -1);
+  while (n < 60 && dayCheckin(d).every(s => s.done)) { n++; d = addDays(d, -1); }
+  return n;
+}
+function weekCheckins() {
+  const start = addDays(today(), -mod(parseISO(today()).getDay() - 1, 7));
+  let done = 0;
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(start, i);
+    if (date > today()) break;
+    if (dayCheckin(date).every(s => s.done)) done++;
+  }
+  const elapsed = Math.min(7, daysBetween(start, today()) + 1);
+  return { done, elapsed, pct: elapsed ? done / elapsed : 0 };
+}
+function checkinCardHTML() {
+  const steps = dayCheckin(today());
+  const done = steps.filter(s => s.done).length;
+  const rank = xpRank();
+  const streak = checkinStreak();
+  const week = weekCheckins();
+  const complete = done === steps.length;
+  return `<section class="checkin panel${complete ? ' is-complete' : ''}">
+    <div class="checkin-top">
+      <div><p class="card-kicker">Today's check-in</p><div class="card-big">${done}<small>of ${steps.length}</small></div></div>
+      <div class="rank-badge"><b>Level ${rank.level}</b><span>${rank.total} XP</span></div>
+    </div>
+    ${peakMeter(done / steps.length, "Today's check-in")}
+    <div class="checkin-steps">${steps.map(s => `<span class="${s.done ? 'on' : ''}">${esc(s.label)}</span>`).join('')}</div>
+    <div class="checkin-meta"><span>${streak ? streak + ' day streak' : 'No streak yet'}</span><span>Week ${week.done}/${week.elapsed}</span></div>
+    ${peakMeter(week.pct, 'Weekly check-ins')}
+    <div class="checkin-meta"><span>Level ${rank.level}</span><span>${rank.into} / ${rank.need} XP</span></div>
+    ${peakMeter(rank.pct, 'Level progress')}
+    ${complete ? '<p class="checkin-done">Check-in complete</p>' : ''}
+  </section>`;
 }
 function renderProgress() {
   const P = U.period, keys = PERIOD_KEYS, pi = keys.indexOf(P);
@@ -2860,30 +2916,27 @@ function renderProgress() {
         ${U.measType ? `<button class="chip" data-act="del-meas-type">Remove ${esc(U.measType)}</button>` : ''}</div></div>
     </div></div></div></div>`;
 
-  const bfRows = caliperReadings();
+  const bfRows = bodyFatReadings(S.bodyFat);
   const lastBf = bfRows[bfRows.length - 1];
+  const prevBf = bfRows.length > 1 ? bfRows[bfRows.length - 2] : null;
+  const bfChange = lastBf && prevBf ? Math.round((lastBf.bf - prevBf.bf) * 10) / 10 : null;
+  const todayBf = bfRows.find(r => r.date === today());
   if (!U.bfShown) { U.open.add('card-bf'); U.bfShown = true; }
   const bfCard = `<div class="card${isOpen('card-bf')}" data-card="card-bf">
-    <div class="card-head" data-act="toggle"><div><div class="card-kicker">Body Fat (Calipers)</div>
+    <div class="card-head" data-act="toggle"><div><div class="card-kicker">Body Fat %</div>
       <div class="card-big">${lastBf ? fmt(num(lastBf.bf), 1) + '<small>%</small>' : '<span class="faint">—</span>'}</div>
-      <div class="item-sub" style="margin-top:2px">${lastBf ? 'Last reading ' + shortDate(lastBf.date) + ' · ' + fmt(num(lastBf.chest), 1) + ' / ' + fmt(num(lastBf.abdomen), 1) + ' / ' + fmt(num(lastBf.thigh), 1) + ' mm' : 'Log chest, abdomen and thigh'}</div></div>
-      <div class="head-right">${I.chev}</div></div>
+      <div class="item-sub" style="margin-top:2px">${lastBf ? bodyFatDayLabel(lastBf.date) + (bfChange == null ? '' : ' · ' + (bfChange > 0 ? '+' : '') + fmt(bfChange, 1) + ' vs previous') : 'Log the body fat from your scale'}</div></div>
+      <div class="head-right">${bfRows.length > 1 ? sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf }))) : ''}${I.chev}</div></div>
     <div class="expand"><div class="expand-in"><div class="expand-body">
-      <form data-form="caliper" autocomplete="off">
-        <div class="bf-grid">
-          <label>Chest (mm)<input class="field" name="chest" data-bf="chest" inputmode="decimal" placeholder="mm"></label>
-          <label>Abdomen (mm)<input class="field" name="abdomen" data-bf="abdomen" inputmode="decimal" placeholder="mm"></label>
-          <label>Thigh (mm)<input class="field" name="thigh" data-bf="thigh" inputmode="decimal" placeholder="mm"></label>
-          <label>Age<input class="field" name="age" data-bf="age" inputmode="numeric" value="${caliperAgeValue()}"></label>
-        </div>
-        <p class="bf-hint">Chest: diagonal fold halfway between nipple and armpit. Abdomen: vertical fold 2 cm beside belly button. Thigh: vertical fold on front mid-thigh.</p>
-        <div class="bf-preview"><span>Body fat</span><strong id="bfPreview">—</strong></div>
-        <button class="pill pill-gold bf-save" type="submit">Save reading</button>
+      <form data-form="bodyfat" autocomplete="off">
+        <label class="bf-label">Body fat (%)<input class="field" name="bf" inputmode="decimal" placeholder="13.4" value="${todayBf ? fmt(todayBf.bf, 1) : ''}"></label>
+        <button class="pill pill-gold bf-save" type="submit">${todayBf ? "Update today's BF%" : "Save today's BF%"}</button>
       </form>
-      ${caliperHistoryHTML(bfRows, false)}
+      ${bfRows.length > 1 ? `<div class="bf-spark">${sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf })))}</div>` : ''}
+      ${bodyFatHistoryHTML(bfRows, false)}
     </div></div></div></div>`;
 
-  $('#view-progress').innerHTML = hintSlot('progress') + seg + bwCard + bfCard + photoCardHTML() + strCard + measCard + `
+  $('#view-progress').innerHTML = hintSlot('progress') + checkinCardHTML() + seg + bwCard + bfCard + photoCardHTML() + strCard + measCard + `
     <div class="backup"><button class="pill pill-sm pill-ghost" data-act="export">Back up data</button><button class="pill pill-sm pill-ghost" data-act="import">Restore backup</button></div>
     <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
       ${updateRowHTML('updateStateProgress')}</div>`;
@@ -3116,8 +3169,6 @@ views.addEventListener('input', e => {
     save();
     if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
     refreshExerciseHead(item, ex);
-  } else if (t.dataset.bf) {
-    refreshCaliperPreview();
   } else if (t.dataset.tf && U.tplEdit) {
     const tp = S.gym.templates[U.tplEdit].find(x => x.id === t.closest('[data-tpl]').dataset.tpl), f = t.dataset.tf;
     tp[f] = f === 'name' ? t.value : num(t.value); save();
@@ -3141,16 +3192,16 @@ views.addEventListener('submit', e => {
     const stored = readBody(raw, todayBw && todayBw.value);
     if (!(stored > 0)) return;
     logBodyweight(stored); U.open.add('card-bw'); commit(); restartDraw($('[data-card="card-bw"]')); toast('Logged bodyweight ' + (useLb() ? fmt(bodyLb(stored), 1) + ' lb' : fmt(stored) + ' kg'));
-  } else if (kind === 'caliper') {
-    const chest = num(fd.get('chest')), abdomen = num(fd.get('abdomen')), thigh = num(fd.get('thigh')), age = Math.round(num(fd.get('age')));
-    const bf = bodyFatFromSkinfolds(chest, abdomen, thigh, age);
-    if (bf == null) { toast('Enter chest, abdomen, thigh and age', { err: true }); return; }
-    if (!Array.isArray(S.calipers)) S.calipers = [];
-    S.calipers.push({ id: uid(), date: today(), chest: round1(chest), abdomen: round1(abdomen), thigh: round1(thigh), age, bf });
-    S.caliperAge = age;
+  } else if (kind === 'bodyfat') {
+    const bf = cleanBodyFat(fd.get('bf'));
+    if (bf == null) { toast('Enter a body fat % above 0 and below 70', { err: true }); return; }
+    S.bodyFat = bodyFatReadings(S.bodyFat);
+    const hit = S.bodyFat.find(r => r.date === today());
+    if (hit) hit.bf = bf;
+    else S.bodyFat.push({ id: uid(), date: today(), bf });
     U.open.add('card-bf');
     commit();
-    toast('Saved body fat ' + fmt(bf, 1) + '%');
+    toast((hit ? 'Updated' : 'Saved') + ' body fat ' + fmt(bf, 1) + '%');
   } else if (kind === 'height') {
     const next = readHeight(fd.get('ft'), fd.get('in'), S.heightCm);
     if (!(next > 0)) return;
@@ -4193,15 +4244,15 @@ function trainerHistory(data) {
   }).join('');
   const weights = sortByDate(((data && data.bodyweight) || []).filter(b => b && num(b.value) > 0)).slice().reverse();
   const bw = weights.map(b => `<li><b>${esc(prettyDate(b.date) || String(b.date).slice(0, 10))}</b> ${esc(trainerBody(b.value))}</li>`).join('');
-  const bfRows = ((data && data.calipers) || []).filter(r => r && r.date && num(r.bf) > 0).slice().sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+  const bfRows = bodyFatReadings(data && data.bodyFat);
   const lastBf = bfRows[bfRows.length - 1];
   const bfBlock = lastBf
-    ? `<p class="td-bf"><b>${fmt(num(lastBf.bf), 1)}%</b> · ${esc(prettyDate(lastBf.date) || lastBf.date)}</p>${caliperHistoryHTML(bfRows, true)}`
+    ? `<p class="td-bf"><b>${fmt(num(lastBf.bf), 1)}%</b> · ${esc(shortDate(lastBf.date))}</p>${bodyFatHistoryHTML(bfRows, true)}`
     : '<p class="td-empty">No body fat readings</p>';
   return `<section class="td-sec"><h2>Workouts</h2>${sessions || '<p class="td-empty">No workouts saved</p>'}</section>
     <section class="td-sec"><h2>Meals</h2>${meals || '<p class="td-empty">No meals ticked</p>'}</section>
     <section class="td-sec"><h2>Body weight</h2>${bw ? `<ul class="td-bw">${bw}</ul>` : '<p class="td-empty">No weigh-ins</p>'}</section>
-    <section class="td-sec"><h2>Body Fat (Calipers)</h2>${bfBlock}</section>`;
+    <section class="td-sec"><h2>Body fat</h2>${bfBlock}</section>`;
 }
 function holdRow(key, name, sub, points, value, change, digits) {
   const pct = points.length >= 2 && change ? change.pct : null;
@@ -4555,7 +4606,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v67';
+const APP_BUILD = 'peakfit-v68';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
