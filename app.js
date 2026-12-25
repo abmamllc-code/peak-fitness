@@ -2789,12 +2789,6 @@ function peakMeter(pct, label) {
   const width = Math.round(p * 1000) / 10;
   return `<div class="peak-meter${p >= 1 ? ' is-complete' : ''}" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(p * 100)}" aria-label="${esc(label)}"><i style="width:${width}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b><b style="left:100%"></b></div>`;
 }
-function xpRank() {
-  const total = num(S.xp && S.xp.total);
-  const level = Math.floor(total / 200) + 1;
-  const into = total % 200;
-  return { level, into, need: 200, pct: into / 200, total };
-}
 function dayCheckin(date) {
   const meals = getMeals(date);
   const workout = S.workouts[date];
@@ -2826,21 +2820,17 @@ function weekCheckins() {
 function checkinCardHTML() {
   const steps = dayCheckin(today());
   const done = steps.filter(s => s.done).length;
-  const rank = xpRank();
   const streak = checkinStreak();
   const week = weekCheckins();
   const complete = done === steps.length;
   return `<section class="checkin panel${complete ? ' is-complete' : ''}">
     <div class="checkin-top">
       <div><p class="card-kicker">Today's check-in</p><div class="card-big">${done}<small>of ${steps.length}</small></div></div>
-      <div class="rank-badge"><b>Level ${rank.level}</b><span>${rank.total} XP</span></div>
     </div>
     ${peakMeter(done / steps.length, "Today's check-in")}
     <div class="checkin-steps">${steps.map(s => `<span class="${s.done ? 'on' : ''}">${esc(s.label)}</span>`).join('')}</div>
     <div class="checkin-meta"><span>${streak ? streak + ' day streak' : 'No streak yet'}</span><span>Week ${week.done}/${week.elapsed}</span></div>
     ${peakMeter(week.pct, 'Weekly check-ins')}
-    <div class="checkin-meta"><span>Level ${rank.level}</span><span>${rank.into} / ${rank.need} XP</span></div>
-    ${peakMeter(rank.pct, 'Level progress')}
     ${complete ? '<p class="checkin-done">Check-in complete</p>' : ''}
   </section>`;
 }
@@ -4606,7 +4596,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v68';
+const APP_BUILD = 'peakfit-v69';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

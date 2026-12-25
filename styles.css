@@ -817,9 +817,6 @@ body.guiding .rest-t{font-size:26px;font-weight:800}
 .peak-meter.is-complete i{box-shadow:0 0 18px rgba(0,102,255,.85)}
 .checkin{padding:16px;margin:6px 0 14px}
 .checkin-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px}
-.rank-badge{flex:none;min-width:84px;padding:8px 10px;border-radius:14px;border:1px solid color-mix(in srgb,var(--gold) 45%,transparent);background:var(--gold-soft);text-align:right}
-.rank-badge b{display:block;font-size:14px;font-weight:800;color:var(--gold)}
-.rank-badge span{display:block;margin-top:2px;font-size:11px;font-weight:700;color:var(--text-muted)}
 .checkin-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:10px 0 8px}
 .checkin-steps span{min-height:32px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--line);font-size:11px;font-weight:800;color:var(--text-faint)}
 .checkin-steps span.on{color:var(--on-gold);background:var(--gold);border-color:var(--gold)}
