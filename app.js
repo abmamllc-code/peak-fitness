@@ -2995,7 +2995,7 @@ function renderProgress() {
   const htIn = ht ? heightInches(ht) : 0;
   const htForm = `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
   const bwCard = `<div class="card${isOpen('card-bw')}" data-card="card-bw">
-    <div class="card-head" data-act="toggle"><div><div class="card-kicker">Bodyweight · 7-day average</div>
+    <div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">Bodyweight · 7-day average</div>
       <div class="card-big">${bd ? (useLb() ? fmt(bd.cur.value, 1) : fmt(bd.cur.value)) + '<small>' + wUnit() + '</small>' : '<span class="faint">—</span>'}</div>
       <div class="item-sub" style="margin-top:2px">${lastW ? (lastW.date === today() ? 'Today ' : 'Last weigh-in ') + bwTxt(lastW.value) + ' ' + wUnit() + (lastW.date === today() ? '' : ', ' + shortDate(lastW.date)) + (bd && bd.ref ? ' · avg was ' + (useLb() ? fmt(bd.ref.value, 1) : fmt(bd.ref.value)) + ' on ' + shortDate(bd.ref.date) : '') : 'Log your first weigh-in'}${ht ? ' · Height ' + heightLabel(ht) : ''}</div></div>
       <div class="head-right">${bd ? deltaChip(bd, wUnit(), { neutral: true }) : ''}${I.chev}</div></div>

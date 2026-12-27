@@ -505,7 +505,8 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .seg button{flex:1;height:32px;border-radius:999px;font-size:13px;font-weight:500;color:var(--text-faint);position:relative;z-index:1;transition:color 200ms var(--ease)}
 .seg button.on{color:var(--on-gold)}
 .seg .seg-ind{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:var(--gold);transition:transform 280ms var(--ease),width 280ms var(--ease)}
-.head-right{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.head-right{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+.card-head .delta{flex:none;max-width:none}
 .standout{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--gold-soft);margin:0 16px 16px;font-size:14px}
 .standout svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .standout b{font-weight:500}
