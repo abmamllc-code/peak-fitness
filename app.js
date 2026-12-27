@@ -440,10 +440,19 @@ function keepPreV71Backup(raw) {
     localStorage.setItem(PRE_V71_BACKUP, raw);
   } catch (_) {}
 }
+const PRE_V72_BACKUP = 'peakfit.backup.pre-v72';
+function keepPreV72Backup(raw) {
+  if (!raw) return;
+  try {
+    if (localStorage.getItem(PRE_V72_BACKUP) != null) return;
+    localStorage.setItem(PRE_V72_BACKUP, raw);
+  } catch (_) {}
+}
 function bootProfiles() {
   const raw = localStorage.getItem(STORE_KEY);
   keepPreV70Backup(raw);
   keepPreV71Backup(raw);
+  keepPreV72Backup(raw);
   if (raw) {
     try { STORE = JSON.parse(raw); } catch (_) { STORE = null; }
   }
@@ -572,6 +581,7 @@ const U = {
   mealsDate: today(), gymDate: today(), period: '30',
   open: new Set(), measType: null, lastExercise: null,
   mealsMode: localStorage.getItem('peakfit.mealsMode') === 'shop' ? 'shop' : 'meals', shopFilter: 'all', sumOpen: false, tplEdit: null, hintIdx: 0,
+  progressSub: null, progressRange: '3M', calMonth: today().slice(0, 7), competeFilter: 'all',
 };
 
 /* ================= Meals model ================= */
@@ -637,12 +647,13 @@ function alignLiveWorkout(w, templates) {
     if (!(ex.key && LIB[ex.key]) && !libFor(ex.name) && !oldRow) return;
     ex.name = name;
     if (slot.key) ex.key = slot.key;
-    if (num(slot.rest)) ex.rest = num(slot.rest);
+    if (!ex.restUser && num(slot.rest)) ex.rest = num(slot.rest);
     changed = true;
   });
   const have = new Set((w.exercises || []).map(ex => ex.key).filter(Boolean));
+  const removed = new Set(w.removedKeys || []);
   tpl.forEach(slot => {
-    if (!slot || !slot.key || have.has(slot.key)) return;
+    if (!slot || !slot.key || have.has(slot.key) || removed.has(slot.key)) return;
     const lib = LIB[slot.key];
     const name = (lib && lib.name) || slot.name;
     if (!name) return;
@@ -658,7 +669,7 @@ function alignLiveWorkout(w, templates) {
 }
 function fitArmScheme(ex, sets, reps, rest) {
   let changed = false;
-  if (num(ex.rest) !== rest) { ex.rest = rest; changed = true; }
+  if (!ex.restUser && num(ex.rest) !== rest) { ex.rest = rest; changed = true; }
   const old = Array.isArray(ex.sets) ? ex.sets : [];
   const logged = [], empty = [];
   old.forEach(s => ((s && (s.done || num(s.weight) > 0)) ? logged : empty).push(s));
@@ -685,6 +696,7 @@ function syncSession(w, tpl) {
   });
   const next = [];
   let changed = false;
+  const removed = new Set(w.removedKeys || []);
   tpl.forEach(slot => {
     const ex = slot.key && byKey.get(slot.key);
     if (ex) {
@@ -693,6 +705,8 @@ function syncSession(w, tpl) {
       if (ex.name !== name) { ex.name = name; changed = true; }
       if (fitArmScheme(ex, num(slot.sets) || 2, num(slot.reps) || 8, num(slot.rest) || 180)) changed = true;
       next.push(ex);
+    } else if (slot.key && removed.has(slot.key)) {
+      return;
     } else {
       next.push({
         id: uid(), key: slot.key || '', name: (LIB[slot.key] && LIB[slot.key].name) || slot.name,
@@ -702,15 +716,12 @@ function syncSession(w, tpl) {
       changed = true;
     }
   });
-  const keepLogged = ex => {
-    if (w.day === 'push' && isPushDipExercise(ex)) { changed = true; return; }
-    const logged = (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0));
-    if (!logged) { changed = true; return; }
-    if (num(ex.rest) !== 180) { ex.rest = 180; changed = true; }
+  const keepExtra = ex => {
+    if (w.day === 'push' && isPushDipExercise(ex) && !ex.userAdded) { changed = true; return; }
     next.push(ex);
   };
-  byKey.forEach(keepLogged);
-  loose.forEach(keepLogged);
+  byKey.forEach(keepExtra);
+  loose.forEach(keepExtra);
   if (w.exercises.length !== next.length || w.exercises.some((ex, i) => ex !== next[i])) {
     w.exercises = next;
     changed = true;
@@ -1182,8 +1193,7 @@ function renderMeals() {
     ${weekSwitch(date)}
     ${hintSlot('meals')}
     <div class="panel sumcard mock-sum${t.n && t.done === t.n ? ' is-complete' : ''}" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div></div>
-    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}
-    <p class="foot-note" id="planNote">${esc(weekdayOf(date))} · ${t.done} of ${t.n} meals ticked off</p>`;
+    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}`;
 }
 function mealSummaryInner(date) {
   const t = mealTotals(date);
@@ -1205,34 +1215,141 @@ function refreshMealSummary() {
   if (bar) bar.setAttribute('stroke-dashoffset', C * (1 - pct));
   const ring = $('.ring', box); if (ring) ring.classList.toggle('is-complete', pct >= 1);
   box.classList.toggle('is-complete', pct >= 1);
-  const note = $('#planNote'); if (note) note.textContent = `${weekdayOf(U.mealsDate)} · ${t.done} of ${t.n} meals ticked off`;
 }
 
 /* ================= Shopping ================= */
-const SHOP = {
-  month: [],
-  week: [
-    ['eggs', 'Eggs', ''],
-    ['potatoes', 'Potatoes', ''],
-    ['sweetpotato', 'Sweet potato', ''],
-    ['rice', 'Rice', ''],
-    ['chickenbreast', 'Chicken breast', ''],
-    ['beef', 'Beef', ''],
-    ['steak', 'Steak', ''],
-    ['salmon', 'Salmon', ''],
-    ['whitefish', 'White fish', ''],
-    ['tuna', 'Tuna cans', ''],
-    ['broccoli', 'Broccoli', ''],
-    ['carrots', 'Carrots', ''],
-    ['mayo', 'Mayonnaise', ''],
-    ['corn', 'Sweet corn', ''],
-    ['cottage', 'Cottage cheese', ''],
-  ],
+const SHOP = { month: [], week: [] };
+
+/* ---- Dynamic ingredient parsing from meal plan ---- */
+const INGREDIENT_RULES = [
+  { pattern: /(\d+)\s*eggs?/i, id: 'eggs', name: 'Eggs', unit: '', cat: 'supermarket' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*sweet\s*potatoes?/i, id: 'sweetpotato', name: 'Sweet potato', unit: 'g', cat: 'produce' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*potatoes/i, id: 'potatoes', name: 'Potatoes', unit: 'g', cat: 'produce' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*rice/i, id: 'rice', name: 'Rice', unit: 'g', cat: 'supermarket' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)\s*chicken\s*breasts?/i, id: 'chickenbreast', name: 'Chicken breast', unit: 'g', cat: 'butcher' },
+  { pattern: /(\d+)\s+chicken\s*breasts?/i, id: 'chickenbreast', name: 'Chicken breast', unit: 'breast', cat: 'butcher' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*beef/i, id: 'beef', name: 'Beef', unit: 'g', cat: 'butcher' },
+  { pattern: /(\d+)\s*steak/i, id: 'steak', name: 'Steak', unit: 'steak', cat: 'butcher' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*salmon/i, id: 'salmon', name: 'Salmon', unit: 'g', cat: 'butcher' },
+  { pattern: /(\d+(?:\.\d+)?)\s*(?:g|kg)?\s*white\s*fish/i, id: 'whitefish', name: 'White fish', unit: 'g', cat: 'butcher' },
+  { pattern: /(\d+)\s*tuna\s*cans?/i, id: 'tuna', name: 'Tuna', unit: 'cans', cat: 'supermarket' },
+  { pattern: /broccoli/i, id: 'broccoli', name: 'Broccoli', unit: 'bunch', cat: 'produce', fixed: 1 },
+  { pattern: /carrots/i, id: 'carrots', name: 'Carrots', unit: 'bunch', cat: 'produce', fixed: 1 },
+  { pattern: /mayonnaise/i, id: 'mayo', name: 'Mayonnaise', unit: 'jar', cat: 'supermarket', fixed: 1 },
+  { pattern: /sweet\s*corn/i, id: 'corn', name: 'Sweet corn', unit: 'can', cat: 'supermarket', fixed: 1 },
+  { pattern: /cottage\s*cheese/i, id: 'cottage', name: 'Cottage cheese', unit: 'tub', cat: 'supermarket', fixed: 1 },
+];
+function parseShopFromPlan() {
+  const agg = new Map();
+  const meals = new Map();
+  WEEK_ORDER.forEach(day => {
+    const dayMeals = WEEK_PLAN[day] || [];
+    dayMeals.forEach(m => {
+      const items = String(m.items || '');
+      INGREDIENT_RULES.forEach(rule => {
+        const match = items.match(rule.pattern);
+        if (!match) return;
+        const qty = rule.fixed || num(match[1]);
+        if (!agg.has(rule.id)) agg.set(rule.id, { id: rule.id, name: rule.name, unit: rule.unit, cat: rule.cat, total: 0, pcs: 0, meals: [] });
+        const entry = agg.get(rule.id);
+        if (rule.unit === 'breast') entry.pcs += qty; else entry.total += qty;
+        const mealKey = day.slice(0, 3) + ' · ' + m.name;
+        if (!entry.meals.includes(mealKey)) entry.meals.push(mealKey);
+        if (!meals.has(rule.id)) meals.set(rule.id, new Set());
+        meals.get(rule.id).add(day.slice(0, 3));
+      });
+    });
+  });
+  const result = [];
+  agg.forEach(e => {
+    let qty = '';
+    if (e.unit === 'g' && e.total >= 1000) qty = fmt(e.total / 1000, 1) + ' kg';
+    else if (e.unit === 'g' && e.total > 0) qty = fmtInt(e.total) + ' g';
+    else if (e.unit === 'steak') qty = e.total + (e.total === 1 ? ' steak' : ' steaks');
+    else if (e.unit === 'cans') qty = e.total + (e.total === 1 ? ' can' : ' cans');
+    else if (e.unit === '' && e.id === 'eggs') qty = e.total + ' eggs';
+    else if (e.unit === 'bunch' || e.unit === 'jar' || e.unit === 'can' || e.unit === 'tub') qty = '';
+    else qty = e.total > 0 ? String(e.total) : '';
+    if (e.pcs > 0) { const pl = e.pcs + (e.pcs === 1 ? ' breast' : ' breasts'); qty = qty ? qty + ' + ' + pl : pl; }
+    const days = meals.has(e.id) ? Array.from(meals.get(e.id)).join(', ') : '';
+    result.push([e.id, e.name, qty, e.cat, days, e.meals]);
+  });
+  return result;
+}
+function buildShopWeek() {
+  SHOP.week = parseShopFromPlan();
+}
+buildShopWeek();
+
+/* ---- Location-aware store system ---- */
+const REGION_STORES = {
+  uk: { label: 'UK', city: '', stores: [{ id: 'butcher', name: 'Haris & Co' }, { id: 'supermarket', name: 'Morrisons' }, { id: 'produce', name: 'Veg market' }] },
+  uae: { label: 'UAE', city: 'Dubai', stores: [{ id: 'butcher', name: 'Local Halal Butcher' }, { id: 'supermarket', name: 'Spinneys / Carrefour' }, { id: 'produce', name: 'Fruit & Veg Market' }] },
+  usa: { label: 'USA', city: '', stores: [{ id: 'butcher', name: 'Halal Butcher' }, { id: 'supermarket', name: 'Whole Foods / Trader Joe\'s' }, { id: 'produce', name: 'Farmers Market' }] },
+  canada: { label: 'Canada', city: '', stores: [{ id: 'butcher', name: 'Halal Butcher' }, { id: 'supermarket', name: 'Costco / Loblaws' }, { id: 'produce', name: 'Produce Market' }] },
+  europe: { label: 'Europe', city: '', stores: [{ id: 'butcher', name: 'Halal Butcher' }, { id: 'supermarket', name: 'Carrefour / Lidl' }, { id: 'produce', name: 'Fresh Market' }] },
 };
+function getShopLocation() {
+  if (S.shop && S.shop.location) return S.shop.location;
+  return { region: 'uk', city: '', auto: true };
+}
+function setShopLocation(loc) {
+  if (!S.shop) S.shop = {};
+  S.shop.location = loc;
+  save();
+}
+function shopRegionStores() {
+  const loc = getShopLocation();
+  const r = REGION_STORES[loc.region];
+  if (!r) return REGION_STORES.uk.stores;
+  return r.stores;
+}
+function shopStoreForCat(cat) {
+  const stores = shopRegionStores();
+  return stores.find(s => s.id === cat) || stores[0];
+}
+function shopMapsUrl(storeName) {
+  const loc = getShopLocation();
+  const city = loc.city || (REGION_STORES[loc.region] && REGION_STORES[loc.region].city) || REGION_STORES[loc.region].label || '';
+  const q = encodeURIComponent(storeName + (city ? ' ' + city : ''));
+  return 'https://www.google.com/maps/search/?api=1&query=' + q;
+}
+function detectLocation() {
+  if (!navigator.geolocation) { toast('Location not available'); return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const url = 'https://nominatim.openstreetmap.org/reverse?format=json&lat=' + pos.coords.latitude + '&lon=' + pos.coords.longitude + '&zoom=10&accept-language=en';
+    fetch(url).then(r => r.json()).then(data => {
+      const cc = (data.address && data.address.country_code || '').toLowerCase();
+      const city = data.address && (data.address.city || data.address.town || data.address.village || data.address.county || '');
+      let region = 'uk';
+      if (cc === 'gb' || cc === 'uk') region = 'uk';
+      else if (cc === 'ae') region = 'uae';
+      else if (cc === 'us') region = 'usa';
+      else if (cc === 'ca') region = 'canada';
+      else if (['de', 'fr', 'es', 'it', 'nl', 'be', 'se', 'no', 'dk', 'fi', 'at', 'ch', 'pt', 'ie', 'pl', 'cz', 'ro', 'hu', 'gr'].includes(cc)) region = 'europe';
+      setShopLocation({ region, city: city || '', auto: true });
+      toast('Location: ' + (city || REGION_STORES[region].label));
+      render();
+    }).catch(() => { toast('Could not detect location'); });
+  }, () => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      let region = 'uk';
+      if (/America/.test(tz)) region = tz.includes('Toronto') || tz.includes('Vancouver') || tz.includes('Edmonton') ? 'canada' : 'usa';
+      else if (/Asia\/Dubai|Asia\/Abu/.test(tz)) region = 'uae';
+      else if (/Europe/.test(tz) && !/London/.test(tz)) region = 'europe';
+      setShopLocation({ region, city: '', auto: true });
+      toast('Region: ' + REGION_STORES[region].label + ' (timezone)');
+      render();
+    } catch (_) { toast('Location denied'); }
+  }, { timeout: 8000 });
+}
+
+/* Legacy compat */
 const SHOP_STORES = [{ id: 'haris', name: 'Haris & Co' }, { id: 'morrisons', name: 'Morrisons' }, { id: 'veg', name: 'Veg market' }];
 const ALI_STORES = [
   { id: 'elsayed', name: 'El-Sayed Meat Market' },
-  { id: 'hashems', name: 'Hashem’s' },
+  { id: 'hashems', name: "Hashem's" },
   { id: 'papaya', name: 'Papaya Food Market' },
 ];
 const SHOP_AT = {
@@ -1251,17 +1368,8 @@ const SHOP_AT_ALI = {
   broccoli: ['papaya'], carrots: ['papaya'], corn: ['papaya'],
   rice: ['hashems', 'papaya'], mayo: ['hashems', 'papaya'], cottage: ['hashems', 'papaya'],
 };
-const SHOP_WHERE = [
-  '<b>Haris & Co</b> for chicken breast, beef, steak, salmon, white fish and rice.',
-  '<b>Morrisons</b> for eggs, tuna, mayonnaise, cottage cheese and the rest of the week.',
-  '<b>Veg market</b> for potatoes, sweet potato, broccoli, carrots and sweet corn.',
-];
-const SHOP_WHERE_ALI = [
-  '<b>El-Sayed Meat Market</b>, 26018 Ford Rd, Dearborn Heights, MI 48127, for chicken breast, beef, steak, salmon and white fish.',
-  '<b>Hashem’s Roastery & Meat Market</b>, 26509 Ford Rd, Dearborn Heights, MI 48127, for meat and the cupboard shop.',
-  '<b>Papaya Food Market</b>, 25633 W Warren Ave, Dearborn Heights, MI 48127, for potatoes, sweet potato, vegetables and groceries.',
-  'No prices are listed. UK prices are not used.',
-];
+const SHOP_WHERE = [];
+const SHOP_WHERE_ALI = [];
 function forAli() { return ACTIVE === 'ali'; }
 const LB_PER_KG = 2.20462;
 const CM_PER_IN = 2.54;
@@ -1320,9 +1428,9 @@ function fmtVol(kg) {
   const v = useLb() ? num(kg) * LB_PER_KG : num(kg);
   return v >= 10000 ? fmt(v / 1000, 1) + 'k' : fmtInt(v);
 }
-function shopStoreList() { return forAli() ? ALI_STORES : SHOP_STORES; }
-function shopAtMap() { return forAli() ? SHOP_AT_ALI : SHOP_AT; }
-function shopWhereList() { return forAli() ? SHOP_WHERE_ALI : SHOP_WHERE; }
+function shopStoreList() { return shopRegionStores(); }
+function shopAtMap() { const m = {}; SHOP.week.forEach(([id,,, cat]) => { const s = shopStoreForCat(cat); if (s) m[id] = [s.id]; }); return m; }
+function shopWhereList() { return []; }
 const SHOP_PREP = [];
 const SHOP_DO = {};
 const weekStart = d => addDays(d, -mod(parseISO(d).getDay() - 1, 7)); // Monday
@@ -1341,25 +1449,28 @@ function shopCount(list) {
   return { got: ids.filter(id => isGot(list, id)).length, n: ids.length };
 }
 function shopStores(id) { return (shopAtMap()[id] || []).map(k => shopStoreList().find(s => s.id === k)).filter(Boolean); }
+function shopItemMeta(id) { return SHOP.week.find(([wid]) => wid === id); }
 function shopRow(list, id, name, qty, del) {
-  const tags = shopStores(id);
-  const at = tags.length ? `<div class="shop-at">${tags.map(s => `<span>${esc(s.name)}</span>`).join('')}</div>` : '';
-  const prep = SHOP_DO[id];
+  const meta = shopItemMeta(id);
+  const store = meta ? shopStoreForCat(meta[3]) : null;
+  const storeName = store ? store.name : '';
+  const days = meta && meta[4] ? meta[4] : '';
+  const storeLink = storeName ? `<a class="shop-store-link" href="${shopMapsUrl(storeName)}" target="_blank" rel="noopener">${esc(storeName)} ↗</a>` : '';
+  const secondary = [days ? esc(days) : '', storeLink].filter(Boolean).join(' · ');
   return `<div class="srow${isGot(list, id) ? ' done' : ''}" data-list="${list}" data-sid="${esc(id)}">
     <button class="check" data-act="shop-tick" aria-label="Tick ${esc(name)}">${I.check}</button>
     <div class="shop-copy">
-      <div class="item-title">${esc(name)}</div>
-      ${qty ? `<div class="shop-qty">${esc(qty)}</div>` : ''}
-      ${at}
-      ${prep ? `<div class="shop-do">${prep.map(p => `<p>${esc(p)}</p>`).join('')}</div>` : ''}
+      <div class="item-title">${esc(name)}${qty ? `<span class="shop-qty-inline">${esc(qty)}</span>` : ''}</div>
+      ${secondary ? `<div class="shop-days">${secondary}</div>` : ''}
     </div>
     ${del ? `<button class="del" data-act="shop-del" aria-label="Remove ${esc(name)}">${I.x}</button>` : ''}</div>`;
 }
 function renderShop() {
   shopSync();
+  buildShopWeek();
   if (!U.shopShown) { U.open.add('shop-month'); U.open.add('shop-week'); U.shopShown = true; }
   const filt = U.shopFilter || 'all';
-  const shown = id => filt === 'all' || (shopAtMap()[id] || []).includes(filt);
+  const shown = id => { if (filt === 'all') return true; const meta = shopItemMeta(id); return meta && shopStoreForCat(meta[3]) && shopStoreForCat(meta[3]).id === filt; };
   const m = shopCount('month'), w = shopCount('week'), x = shopCount('extras');
   const all = m.got + w.got + x.got, total = m.n + w.n + x.n;
   const card = (id, kicker, count, sub, body) => `<div class="card${isOpen(id)}" data-card="${id}">
@@ -1368,6 +1479,22 @@ function renderShop() {
       <div class="head-right">${I.chev}</div></div>
     <div class="expand"><div class="expand-in"><div class="expand-body">${body}</div></div></div></div>`;
   const cnt = c => `${c.got}<small>of ${c.n}</small>`;
+  const loc = getShopLocation();
+  const regionLabel = REGION_STORES[loc.region] ? REGION_STORES[loc.region].label : 'UK';
+  const cityLabel = (loc.city || regionLabel) + (loc.auto ? ' · Auto' : '');
+  const locationBar = `<div class="shop-loc">
+    <div class="shop-loc-info">
+      <svg viewBox="0 0 24 24" width="16" height="16"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" fill="currentColor"/></svg>
+      <span class="shop-loc-city">${esc(cityLabel)}</span>
+    </div>
+    <div class="shop-loc-actions">
+      <button class="chip" data-act="shop-detect-loc">Detect</button>
+      <button class="chip" data-act="shop-region-sheet">${esc(regionLabel)} ▾</button>
+    </div>
+  </div>`;
+  const stores = shopRegionStores();
+  const filtBar = `<div class="shop-filt" role="tablist" aria-label="Filter by store">${[{ id: 'all', name: 'All' }, ...stores].map(s =>
+    `<button class="chip${filt === s.id ? ' on' : ''}" data-act="shop-filter" data-store="${s.id}">${esc(s.name)}</button>`).join('')}</div>`;
   const monthVis = SHOP.month.map(g => ({ g, items: g.items.filter(([id]) => shown(id)) })).filter(g => g.items.length);
   const weekVis = SHOP.week.filter(([id]) => shown(id));
   const monthBody = monthVis.map(g => `<div class="shop-g"><div class="shop-gh">${g.g.g}${g.g.note ? `<span>${g.g.note}</span>` : ''}</div>
@@ -1377,19 +1504,12 @@ function renderShop() {
     <div class="actions"><span class="faint" style="font-size:12.5px">Clears itself every Monday</span><button class="pill pill-sm" data-act="shop-reset" data-list="week">Reset</button></div>`;
   const extraBody = `${S.shop.extras.length ? `<div class="shop-g">${S.shop.extras.map(e => shopRow('extras', e.id, e.name, '', true)).join('')}</div>` : ''}
     <form class="inline-add" data-form="shop-add" autocomplete="off" style="margin-top:${S.shop.extras.length ? 12 : 0}px"><input class="field" name="v" placeholder="Add an item, e.g. oats"><button class="pill pill-gold" type="submit">Add</button></form>`;
-  const tips = (id, kicker, sub, list) => `<div class="card card-sm${isOpen(id)}" data-card="${id}"><div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">${kicker}</div>${sub ? `<div class="item-sub">${sub}</div>` : ''}</div><div class="head-right">${I.chev}</div></div>
-    <div class="expand"><div class="expand-in"><div class="expand-body"><ul class="tips">${list.map(t => `<li>${t}</li>`).join('')}</ul></div></div></div></div>`;
-  const filtBar = `<div class="shop-filt" role="tablist" aria-label="Filter by store">${[{ id: 'all', name: 'All' }, ...shopStoreList()].map(s =>
-    `<button class="chip${filt === s.id ? ' on' : ''}" data-act="shop-filter" data-store="${s.id}">${esc(s.name)}</button>`).join('')}</div>`;
   $('#view-shop').innerHTML = `
-    <div class="panel shop-sum"><div class="grow"><div class="card-kicker">This week</div>
-      <div class="sum-cals"><span data-count="all-got" style="color:inherit;font-size:inherit">${all}</span> <span>of <span data-count="all-n" style="font-size:inherit">${total}</span> in the trolley</span></div></div>
-      ${peakMeter(total ? all / total : 0, 'Shopping progress')}</div>
+    ${locationBar}
     ${filtBar}
-    ${monthVis.length ? card('shop-month', 'Big monthly shop', cnt(m), 'Meat, frozen and cupboard', monthBody) : ''}
-    ${weekVis.length ? card('shop-week', 'This week', cnt(w), 'Foods from the 7-day meals', weekBody) : ''}
-    ${filt === 'all' ? card('shop-extras', 'Your extras', x.n ? cnt(x) : '<span class="faint">—</span>', x.n ? 'Things you’ve added' : 'Add anything else you need', extraBody) : ''}
-    ${tips('shop-where', 'Where to shop', '', shopWhereList())}
+    ${monthVis.length ? card('shop-month', 'Monthly stock', cnt(m), 'Meat, frozen and cupboard', monthBody) : ''}
+    ${weekVis.length ? card('shop-week', 'This week\'s meals', cnt(w), 'Parsed from your meal plan', weekBody) : ''}
+    ${filt === 'all' ? card('shop-extras', 'Your extras', x.n ? cnt(x) : '<span class="faint">—</span>', x.n ? 'Things you\'ve added' : 'Add anything else you need', extraBody) : ''}
     `;
 }
 function refreshShopCounts() {
@@ -1525,6 +1645,8 @@ function renderGym() {
   if (w && alignLiveWorkout(w, S.gym && S.gym.templates)) save();
   const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.guide.open !== false && w.start && !w.end;
   document.body.classList.toggle('guiding', !!guiding);
+  const isLive = date === today() && w && w.start && !w.end;
+  document.body.classList.toggle('live-open', !!guiding);
   let body;
   if (date !== today()) body = renderGymLog(date, w);
   else if (w && w.guide && w.guide.phase === 'done') body = renderGymSummary(w);
@@ -1578,20 +1700,25 @@ function renderGymLand(w) {
     const on = live && w.day === day;
     const done = w && w.end && w.day === day;
     const label = on ? 'Resume' : done ? 'View Summary' : 'Start Routine';
+    const exNames = xs.map(t => (t.key && LIB[t.key] ? LIB[t.key].name : t.name)).join(', ');
     return `<article class="gym-card${day === todayDay ? ' is-today' : ''}${on ? ' is-live' : ''}">
-      <div class="gym-kicker">${on ? 'In progress' : day === todayDay ? 'Today' : 'Routine'}</div>
-      <h2>${esc(DAYNAME[day])}</h2>
-      <p class="gym-muscles">${esc(meta.muscles)}</p>
-      <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
-      ${planList(day)}
+      <div class="gym-card-top"><h2>${esc(DAYNAME[day])}</h2><button type="button" class="gym-card-menu" data-act="routine-preview" data-day="${day}" aria-label="Options">⋯</button></div>
+      <p class="gym-ex-preview">${esc(exNames)}</p>
       <button type="button" class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
   };
   const rest = todayDay === 'rest' ? (() => {
     const nxt = nextSession(today());
-    return `<article class="gym-card is-today"><div class="gym-kicker">Today</div><h2>Rest day</h2><p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p></article>`;
+    return `<article class="gym-card is-today"><h2>Rest day</h2><p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p></article>`;
   })() : '';
-  return `<div class="gym-land"><p class="gym-home-kicker">Routines</p>${rest}${['push', 'pull', 'legs'].map(card).join('')}</div>`;
+  const quickStart = `<p class="gym-home-kicker">Quick Start</p><button type="button" class="gym-quick-start" data-act="gym-start" data-day="${todayDay !== 'rest' ? todayDay : 'push'}"><span style="color:#1B84F5">+</span> Start Empty Workout</button>`;
+  return `<div class="gym-land">${quickStart}<div class="section-h"><h3>Routines</h3><span>My Routines (3)</span></div>${rest}${['push', 'pull', 'legs'].map(card).join('')}${renderGymHist(today())}</div>`;
+}
+function histThumb(ex) {
+  const c = coachOf(ex);
+  const key = (c && c.pose) || ex.key || '';
+  if (!EX_PHOTOS.has(key)) return '<span class="hist-thumb hist-thumb-fallback"></span>';
+  return `<span class="hist-thumb"><img src="assets/exercises/${key}-still.webp" alt="" width="36" height="36" loading="lazy"></span>`;
 }
 function renderGymHist(date) {
   const rows = [];
@@ -1601,10 +1728,31 @@ function renderGymHist(date) {
   const hist = rows.slice(0, 8);
   if (!hist.length) return '';
   const n = rows.length;
-  return `<div class="section-h"><h3>History</h3><span>${n} workouts</span></div>
-    <div class="list">${hist.map(row => { const ws = row.w; const sets = (ws.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0); const attr = row.act === 'goto-saved' ? `data-act="goto-saved" data-id="${esc(row.id)}"` : `data-act="goto-gym" data-date="${esc(row.id)}"`; return `<div class="item"><div class="item-head" ${attr}>
-      <div class="item-main"><div class="item-title">${dayLabel(row.date)}${ws.day && DAYNAME[ws.day] ? ` <span class="faint">· ${DAYNAME[ws.day]}</span>` : ''}</div><div class="item-sub">${esc((ws.exercises || []).filter(loggedEx).map(e => e.name).join(', '))}</div></div>
-      <div class="item-val">${sets} sets${ws.dur ? ' · ' + Math.max(1, Math.round(ws.dur / 60000)) + ' min' : ''}</div>${I.chevR}</div></div>`; }).join('')}</div>`;
+  const profileName = ACTIVE === 'ali' ? 'Ali' : 'Adnan';
+  const avatar = profileName.charAt(0).toUpperCase();
+  return `<div class="section-h"><h3>Recent Workouts</h3><span>${n} total</span></div>
+    <div class="hist-feed">${hist.map(row => {
+      const ws = row.w;
+      const sets = (ws.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0);
+      const vol = (ws.exercises || []).reduce((a, e) => a + volume(((e && e.sets) || []).filter(loggedSet)), 0);
+      const mins = ws.dur ? Math.max(1, Math.round(ws.dur / 60000)) : 0;
+      const attr = row.act === 'goto-saved' ? `data-act="goto-saved" data-id="${esc(row.id)}"` : `data-act="goto-gym" data-date="${esc(row.id)}"`;
+      const allEx = (ws.exercises || []).filter(loggedEx);
+      const shownEx = allEx.slice(0, 3);
+      const moreCount = allEx.length - shownEx.length;
+      const exList = shownEx.map(e => {
+        const done = (e.sets || []).filter(loggedSet);
+        const t = topSet(done);
+        const summary = t && num(t.weight) ? `${done.length} × ${useLb() ? fmtPlate(t.weight) : fmt(num(t.weight))} ${wUnit()}` : `${done.length} sets`;
+        return `<div class="hist-ex">${histThumb(e)}<button type="button" class="hist-ex-name" data-act="ex-detail" data-ex-name="${esc(e.name)}">${esc(e.name)}</button><span class="hist-ex-detail">${esc(summary)}</span></div>`;
+      }).join('') + (moreCount > 0 ? `<div class="hist-more">See ${moreCount} more exercise${moreCount === 1 ? '' : 's'}</div>` : '');
+      return `<article class="hist-card" ${attr}>
+        <div class="hist-card-head"><span class="hist-avatar">${avatar}</span><span class="hist-user">${esc(profileName)}</span><span class="hist-date">${esc(dayLabel(row.date))}</span></div>
+        <h3 class="hist-title">${ws.day && DAYNAME[ws.day] ? esc(DAYNAME[ws.day]) : 'Workout'}</h3>
+        <div class="hist-metrics">${mins ? `<div><span>${I.clock}</span><b>${mins} min</b></div>` : ''}<div><span>Vol</span><b>${fmtVol(vol)} ${wUnit()}</b></div><div><span>Sets</span><b>${sets}</b></div></div>
+        ${exList}
+      </article>`;
+    }).join('')}</div>`;
 }
 function renderGymLog(date, w) {
   const rows = (w && w.exercises || []).map(e => `<div class="item"><div class="item-head"><div class="item-main"><div class="item-title">${esc(e.name)}</div><div class="item-sub">${esc(setsSummary(e.sets.filter(loggedSet)))}</div></div></div></div>`).join('');
@@ -1633,23 +1781,22 @@ function livePrefill(ex, index, set) {
 function liveThumb(ex) {
   const c = coachOf(ex);
   const key = (c && c.pose) || ex.key || '';
-  if (!EX_PHOTOS.has(key)) return `<button type="button" class="live-thumb live-thumb-fallback" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="Exercise guide">${I.info}</button>`;
-  return `<button type="button" class="live-thumb" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="${esc(ex.name)} guide">
-    <img class="ex-move" src="assets/exercises/${key}.webp" alt="" width="44" height="44" loading="lazy">
-    <img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="44" height="44" loading="lazy">
+  if (!EX_PHOTOS.has(key)) return `<button type="button" class="live-thumb live-thumb-fallback" style="border-radius:999px" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="Exercise guide">${I.info}</button>`;
+  return `<button type="button" class="live-thumb" style="border-radius:999px" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="${esc(ex.name)} guide">
+    <img class="ex-move" src="assets/exercises/${key}.webp" alt="" width="44" height="44" loading="lazy" style="border-radius:999px">
+    <img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="44" height="44" loading="lazy" style="border-radius:999px">
   </button>`;
 }
 function liveSetRow(ex, set, index) {
   const fill = livePrefill(ex, index, set);
   const prev = prevLabel(ex.name, today(), index);
   return `<div class="live-set${set.done ? ' is-done' : ''}" data-set="${esc(set.id)}">
-    <span class="live-n">${index + 1}</span>
+    <span class="live-n">${index + 1}${(set.pr && set.pr.length) ? '<span class="pr-chip">PR</span>' : ''}</span>
     <button type="button" class="live-prev" data-act="use-prev">${esc(prev)}</button>
     <input class="field live-kg" data-sf="weight" inputmode="decimal" value="${esc(fieldWeight(fill.weight))}" placeholder="0" aria-label="Weight ${wUnit()}">
     <input class="field live-reps" data-sf="reps" inputmode="numeric" value="${esc(num(fill.reps) || fill.reps || '')}" placeholder="${esc(String(set.target || '0'))}" aria-label="Reps">
     <button type="button" class="set-check live-check${set.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${index + 1} done">${I.check}</button>
-    <button type="button" class="live-del" data-act="del-set" aria-label="Remove set ${index + 1}">${I.x}</button>
-    ${(set.pr && set.pr.length) ? '<span class="pr-chip">PR</span>' : ''}
+    <button type="button" class="live-del-set" data-act="del-set" aria-label="Delete set ${index + 1}"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>`;
 }
 function renderGymGuideSheet(w) {
@@ -1675,27 +1822,35 @@ function renderGymGuideSheet(w) {
 function renderGymLive(w) {
   const stats = liveWorkoutStats(w);
   const unit = wUnit();
-  const cards = (w.exercises || []).filter(e => e && e.kind !== 'warmup' && e.kind !== 'down').map(e => {
+  const pct = Math.round(stats.doneSets / Math.max(1, stats.planned) * 100);
+  const blocks = (w.exercises || []).filter(e => e && e.kind !== 'warmup' && e.kind !== 'down').map(e => {
     const done = (e.sets || []).filter(s => s && s.done).length;
     const total = (e.sets || []).length;
     const complete = total > 0 && done === total;
-    return `<article class="live-card${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
-      <header class="live-card-h">
+    return `<div class="live-ex${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
+      <div class="live-ex-head">
         ${liveThumb(e)}
-        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · Rest Timer: ${esc(restClock(num(e.rest) || 180))}</p></div>
-      </header>
-      <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span></span><span></span></div>
+        <button type="button" class="live-ex-name" data-act="ex-detail" data-ex-name="${esc(e.name)}">${esc(e.name)}</button>
+        <button type="button" class="live-ex-menu" data-act="live-ex-action" aria-label="Options">⋮</button>
+      </div>
+      <input class="live-note" data-ex-note="${esc(e.id)}" placeholder="Add notes here..." value="${esc(e.note || '')}">
+      <button type="button" class="live-rest-row" data-act="set-rest" data-ex="${esc(e.id)}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Rest Timer: ${esc(restClock(num(e.rest) || 180))}</button>
+      <div class="live-cols"><span>SET</span><span>PREVIOUS</span><span><svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg> ${esc(unit.toUpperCase())}</span><span>REPS</span><span>✓</span><span></span></div>
       <div class="live-sets">${(e.sets || []).map((s, i) => liveSetRow(e, s, i)).join('')}</div>
       <button type="button" class="live-add" data-act="add-set">+ Add Set</button>
-    </article>`;
+    </div>`;
   }).join('');
   return `<div class="live-log">
     <div class="live-head" id="liveHead">
       <div class="live-head-top">
-        <button type="button" class="live-close" data-act="gym-land">Close</button>
-        <p class="live-day">Log Workout</p>
-        <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
+        <button type="button" class="live-close" data-act="gym-land"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+        <p class="live-day">${esc(DAYNAME[w.day] || 'Log Workout')}</p>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button type="button" class="icon-btn" style="width:32px;height:32px" data-act="rest-toggle" aria-label="Rest timer">${I.clock}</button>
+          <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
+        </div>
       </div>
+      <div class="live-progress"><div class="live-progress-fill" style="width:${pct}%"></div></div>
       <div class="live-stats">
         <div><span>Duration</span><b data-timer="live">${clock(sessionMs(w))}</b></div>
         <div><span>Volume</span><b id="liveVol">${fmtVol(stats.vol)} ${esc(unit)}</b></div>
@@ -1709,7 +1864,12 @@ function renderGymLive(w) {
         <button type="button" class="live-rest-skip" data-rest="skip">Skip</button>
       </div>
     </div>
-    ${cards}
+    ${blocks}
+    <button type="button" class="live-action live-action-add" data-act="add-exercise">+ Add Exercise</button>
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <button type="button" class="live-action live-action-settings" style="flex:1" data-act="live-settings">Settings</button>
+      <button type="button" class="live-action live-action-discard" style="flex:1" data-act="gym-discard">Discard Workout</button>
+    </div>
     ${renderGymGuideSheet(w)}
   </div>`;
 }
@@ -1717,18 +1877,18 @@ function paintLiveHead() {
   const w = S.workouts[today()];
   if (!w || !$('#liveHead')) return;
   const stats = liveWorkoutStats(w);
-  const timer = $('[data-timer="live"]');
-  if (timer) timer.textContent = clock(sessionMs(w));
+  const pct = Math.round(stats.doneSets / Math.max(1, stats.planned) * 100);
+  $$('[data-timer="live"]').forEach(el => { el.textContent = clock(sessionMs(w)); });
   if ($('#liveVol')) $('#liveVol').textContent = fmtVol(stats.vol) + ' ' + wUnit();
   if ($('#liveSets')) $('#liveSets').textContent = stats.doneSets + '/' + stats.planned;
-  $$('.live-card').forEach(card => {
-    const ex = (w.exercises || []).find(x => x && x.id === card.dataset.ex);
+  const fill = $('.live-progress-fill');
+  if (fill) fill.style.width = pct + '%';
+  $$('.live-ex').forEach(block => {
+    const ex = (w.exercises || []).find(x => x && x.id === block.dataset.ex);
     if (!ex) return;
     const done = (ex.sets || []).filter(s => s && s.done).length;
     const total = (ex.sets || []).length;
-    card.classList.toggle('is-complete', total > 0 && done === total);
-    const line = $('.live-card-copy p', card);
-    if (line) line.textContent = done + '/' + total + ' sets · Rest Timer: ' + restClock(num(ex.rest) || 180);
+    block.classList.toggle('is-complete', total > 0 && done === total);
   });
 }
 function renderGymGuide(w) {
@@ -1783,7 +1943,7 @@ function paintPrChip(row, kinds) {
   if (!row) return;
   let chip = $('.pr-chip', row);
   if (kinds && kinds.length) {
-    if (!chip) { chip = document.createElement('span'); chip.className = 'pr-chip'; chip.textContent = 'PR'; row.appendChild(chip); }
+    if (!chip) { chip = document.createElement('span'); chip.className = 'pr-chip'; chip.textContent = 'PR'; const n = row.querySelector('.live-n'); (n || row).appendChild(chip); }
   } else if (chip) chip.remove();
 }
 function refreshExerciseHead(item, e) {
@@ -1847,7 +2007,7 @@ function chartSVG(points, unit, raw) {
     <svg viewBox="0 0 ${W} ${H}">
       <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gold)" stop-opacity=".28"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
       <g class="grid">${grid}</g>${ylabs}
-      ${points.length > 1 ? `<path class="area" d="${area}" style="fill:url(#${id})"/><path class="line" d="${line}" pathLength="1"/>` : ''}
+      ${points.length > 1 ? `<path class="area" d="${area}" style="fill:url(#${id})"/><path class="line" d="${line}"/>` : ''}
       <g class="days">${dots}</g>
       <line class="cursor" x1="0" x2="0" y1="${T - 6}" y2="${H - B}"/>
       <circle class="cursor-dot" cx="0" cy="0" r="3.6"/>
@@ -2981,113 +3141,379 @@ function checkinCardHTML() {
     ${complete ? '<p class="checkin-done">Check-in complete</p>' : ''}
   </section>`;
 }
-function renderProgress() {
-  const P = U.period, keys = PERIOD_KEYS, pi = keys.indexOf(P);
-  const seg = `<div class="seg" id="periodSeg"><span class="seg-ind" style="width:calc((100% - 20px)/4);transform:translateX(calc(${pi} * (100% + 4px)))"></span>
-    ${keys.map(k => `<button class="${k === P ? 'on' : ''}" data-act="period" data-p="${k}">${PERIODS[k]}</button>`).join('')}</div>`;
-
-  /* Bodyweight stays in kg for Adnan and lb for Ali. Height is feet and inches for both, stored as cm. */
+function muscleDistribution() {
+  const map = new Map();
+  const count = (exercises) => {
+    if (!Array.isArray(exercises)) return;
+    exercises.forEach(ex => {
+      if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
+      const c = coachOf(ex);
+      const muscles = c ? c.muscles : '';
+      const done = (ex.sets || []).filter(loggedSet).length;
+      if (!done) return;
+      (muscles || '').split(',').forEach(m => { const name = m.trim(); if (name) map.set(name, (map.get(name) || 0) + done); });
+    });
+  };
+  Object.keys(S.workouts).forEach(d => count(S.workouts[d].exercises));
+  (S.saved || []).forEach(w => { if (w) count(w.exercises); });
+  return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+}
+function weekBarChart() {
+  const mon = weekMonday(today());
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(mon, i);
+    const w = S.workouts[date];
+    const trained = !!(w && loggedWorkout(w) && w.day !== 'rest');
+    const future = date > today();
+    days.push({ date, day: DOW[parseISO(date).getDay()], trained, future });
+  }
+  const bars = days.map(d => `<div class="wbar-day${d.trained ? ' is-trained' : ''}${d.future ? ' is-future' : ''}"><div class="wbar-fill"></div><span>${d.day.charAt(0)}</span></div>`).join('');
+  const count = days.filter(d => d.trained).length;
+  return `<div class="wbar-card"><div class="wbar-head"><span class="wbar-label">This week</span><span class="wbar-count">${count}/7 days</span></div><div class="wbar-bars">${bars}</div></div>`;
+}
+function progressDashGrid() {
+  const book = strengthBook(S);
+  const exCount = new Set();
+  Object.keys(S.workouts).forEach(d => { (S.workouts[d].exercises || []).forEach(ex => { if (loggedEx(ex)) exCount.add(exKey(ex.name)); }); });
+  const bw = sortByDate(S.bodyweight);
+  const lastW = bw.length ? bw[bw.length - 1] : null;
+  const bwTxt = lastW ? (useLb() ? fmt(bodyLb(lastW.value), 1) + ' ' + wUnit() : fmt(lastW.value) + ' ' + wUnit()) : '—';
+  const streak = streakCount(today());
+  return `<div class="pdash-grid">
+    <button type="button" class="pdash-tile" data-act="progress-sub" data-sub="stats">
+      <div class="pdash-icon"><svg viewBox="0 0 24 24"><path d="M3 17l5-5 4 3 8-8M15 7h5v5"/></svg></div>
+      <div class="pdash-tile-body"><span class="pdash-tile-label">Statistics</span>${book.points.length >= 2 ? sparkSVG(book.points.slice(-8)) : '<span class="pdash-tile-sub">Log to start</span>'}</div>
+    </button>
+    <button type="button" class="pdash-tile" data-act="progress-sub" data-sub="exercises">
+      <div class="pdash-icon"><svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11"/></svg></div>
+      <div class="pdash-tile-body"><span class="pdash-tile-label">Exercises</span><span class="pdash-tile-val">${exCount.size}</span></div>
+    </button>
+    <button type="button" class="pdash-tile" data-act="progress-sub" data-sub="measures">
+      <div class="pdash-icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9.5a4 4 0 0 1 6 0l-2 2.5"/></svg></div>
+      <div class="pdash-tile-body"><span class="pdash-tile-label">Measures</span><span class="pdash-tile-val">${esc(bwTxt)}</span></div>
+    </button>
+    <button type="button" class="pdash-tile" data-act="progress-sub" data-sub="calendar">
+      <div class="pdash-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></div>
+      <div class="pdash-tile-body"><span class="pdash-tile-label">Calendar</span><span class="pdash-tile-val">${streak ? streak + ' day' : '—'}</span></div>
+    </button>
+  </div>
+  <button type="button" class="compete-card" data-act="progress-sub" data-sub="compete">
+    <div class="compete-card-avatars"><span style="background:#1B84F5">A</span><span style="background:#5E5CE6">AL</span></div>
+    <div class="compete-card-body"><span class="compete-card-title">Adnan vs Ali</span><span class="compete-card-sub">Head-to-head this week</span></div>
+    ${I.chevR}
+  </button>`;
+}
+function progressSubBack(title) {
+  return `<div class="psub-top"><button type="button" class="psub-back" data-act="progress-back">←</button><h2 class="psub-title">${esc(title)}</h2><span></span></div>`;
+}
+function renderProgressStats() {
+  const book = strengthBook(S);
+  const pts = book.points || [];
+  const range = U.progressRange || '3M';
+  const shown = rangePoints(pts, range, today());
+  const last = pts.length ? pts[pts.length - 1].value : null;
+  const unit = useLb() ? 'lb' : '';
+  const chartHTML = shown.length >= 2 ? chartSVG(shown, unit) : `<div class="pdash-empty">${pts.length < 2 ? 'Log two sessions and your chart starts.' : 'Nothing in this range.'}</div>`;
+  const ranges = `<div class="pdash-ranges">${['1W', '1M', '3M', 'ALL'].map(r => `<button type="button" class="pdash-range${range === r ? ' on' : ''}" data-act="progress-range" data-r="${r}">${r}</button>`).join('')}</div>`;
+  const dist = muscleDistribution();
+  const maxSets = dist.length ? dist[0][1] : 1;
+  const muscleHTML = dist.length ? dist.map(([name, sets]) => `<div class="muscle-row"><span class="muscle-name">${esc(name)}</span><div class="muscle-bar-track"><div class="muscle-bar-fill" style="width:${Math.round(sets / maxSets * 100)}%"></div></div><span class="muscle-sets">${sets}</span></div>`).join('') : '<div class="pdash-empty">Complete a workout to see muscle distribution.</div>';
+  return `${progressSubBack('Statistics')}
+    <div class="pdash-section"><div class="pdash-stat-head"><span class="pdash-stat-label">Strength Score</span><span class="pdash-stat-val">${last != null ? fmt(last, 0) : '—'}</span></div>${chartHTML}${ranges}</div>
+    <div class="pdash-section"><h3 class="pdash-section-title">Muscle Distribution</h3><p class="pdash-section-sub">Total sets per muscle group</p>${muscleHTML}</div>`;
+}
+function renderProgressExercises() {
+  const map = new Map();
+  Object.keys(LIB).forEach(key => { const lib = LIB[key]; map.set(exKey(lib.name), { key, name: lib.name, lastDate: '', topWeight: 0, topReps: 0 }); });
+  Object.keys(S.workouts).sort().forEach(d => {
+    const w = S.workouts[d];
+    if (!w || !Array.isArray(w.exercises)) return;
+    w.exercises.forEach(ex => {
+      if (!ex || !loggedEx(ex)) return;
+      const k = exKey(ex.name);
+      if (!map.has(k)) map.set(k, { key: ex.key || '', name: ex.name, lastDate: '', topWeight: 0, topReps: 0 });
+      const entry = map.get(k);
+      entry.lastDate = d;
+      const t = topSet(ex.sets.filter(loggedSet));
+      if (t && num(t.weight) > entry.topWeight) { entry.topWeight = num(t.weight); entry.topReps = num(t.reps); }
+    });
+  });
+  const list = Array.from(map.values()).sort((a, b) => {
+    if (a.lastDate && !b.lastDate) return -1;
+    if (!a.lastDate && b.lastDate) return 1;
+    if (a.lastDate && b.lastDate) return b.lastDate.localeCompare(a.lastDate);
+    return a.name.localeCompare(b.name);
+  });
+  const pexThumb = (name, key) => {
+    const c = key && LIB[key] ? LIB[key] : libFor(name);
+    const k = c ? (c.pose || Object.keys(LIB).find(x => LIB[x] === c) || '') : '';
+    if (!k || !EX_PHOTOS.has(k)) return '<span class="pex-thumb pex-thumb-fallback"></span>';
+    return `<span class="pex-thumb"><img src="assets/exercises/${k}-still.webp" alt="" width="38" height="38" loading="lazy"></span>`;
+  };
+  const rows = list.map(ex => {
+    const wTxt = ex.topWeight > 0 ? (useLb() ? fmtPlate(ex.topWeight) : fmt(ex.topWeight)) + ' ' + wUnit() + ' × ' + ex.topReps : '';
+    return `<button type="button" class="pex-row" data-act="ex-detail" data-ex-name="${esc(ex.name)}">
+      ${pexThumb(ex.name, ex.key)}<div class="pex-info"><span class="pex-name">${esc(ex.name)}</span><span class="pex-sub">${ex.lastDate ? shortDate(ex.lastDate) + (wTxt ? ' · ' + wTxt : '') : 'Not logged yet'}</span></div>${I.chevR}
+    </button>`;
+  }).join('');
+  return `${progressSubBack('Exercises')}
+    <div class="pdash-section"><input class="field pex-search" placeholder="Search exercises" data-act="pex-filter" autocomplete="off"><div class="pex-list" id="pexList">${rows}</div></div>`;
+}
+function renderProgressMeasures() {
   const bw = sortByDate(S.bodyweight), avg = avg7(bw);
   const viewAvg = shownSeries(avg, 'body'), viewBw = shownSeries(bw, 'body');
-  const bd = delta(useLb() ? viewAvg : avg, P), lastW = bw[bw.length - 1];
+  const lastW = bw[bw.length - 1];
   const bwTxt = v => useLb() ? fmt(bodyLb(v), 1) : fmt(v);
+  const range = U.progressRange || '3M';
+  const avgShown = rangePoints(useLb() ? viewAvg : avg, range, today());
+  const bwShown = rangePoints(useLb() ? viewBw : bw, range, today());
+  const chartHTML = bwShown.length >= 2 ? chartSVG(bwShown, wUnit()) : `<div class="pdash-empty">${bw.length < 2 ? 'Log two weigh-ins to see your chart.' : 'Nothing in this range.'}</div>`;
+  const ranges = `<div class="pdash-ranges">${['1W', '1M', '3M', 'ALL'].map(r => `<button type="button" class="pdash-range${range === r ? ' on' : ''}" data-act="progress-range" data-r="${r}">${r}</button>`).join('')}</div>`;
   const ht = num(S.heightCm);
   const htIn = ht ? heightInches(ht) : 0;
-  const htForm = `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
-  const bwCard = `<div class="card${isOpen('card-bw')}" data-card="card-bw">
-    <div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">Bodyweight · 7-day average</div>
-      <div class="card-big">${bd ? (useLb() ? fmt(bd.cur.value, 1) : fmt(bd.cur.value)) + '<small>' + wUnit() + '</small>' : '<span class="faint">—</span>'}</div>
-      <div class="item-sub" style="margin-top:2px">${lastW ? (lastW.date === today() ? 'Today ' : 'Last weigh-in ') + bwTxt(lastW.value) + ' ' + wUnit() + (lastW.date === today() ? '' : ', ' + shortDate(lastW.date)) + (bd && bd.ref ? ' · avg was ' + (useLb() ? fmt(bd.ref.value, 1) : fmt(bd.ref.value)) + ' on ' + shortDate(bd.ref.date) : '') : 'Log your first weigh-in'}${ht ? ' · Height ' + heightLabel(ht) : ''}</div></div>
-      <div class="head-right">${bd ? deltaChip(bd, wUnit(), { neutral: true }) : ''}${I.chev}</div></div>
-    <div class="expand"><div class="expand-in"><div class="expand-body">
-      <div class="hint">${I.scale}<span>Weigh every morning after the toilet, before food. Progress goes off the weekly average, not single days.</span></div>
-      ${bw.length ? chartSVG(useLb() ? viewAvg : avg, wUnit() + ' avg', useLb() ? viewBw : bw) : ''}
-      <form class="inline-add" data-form="bw" autocomplete="off"><input class="field" name="v" inputmode="decimal" placeholder="Today's weight, ${wUnit()}"><button class="pill pill-gold" type="submit">Log</button></form>
-      ${htForm}
-      ${bw.length ? `<div class="history" style="margin-top:12px">${bw.slice().reverse().slice(0, 30).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${bwTxt(e.value)} ${wUnit()}</span><button class="del" data-act="del-bw" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
-    </div></div></div></div>`;
-
-  /* Strength (automatic from gym log) */
-  const lifts = liftSeries().map(l => {
-    const points = useLb() ? shownSeries(l.points, 'plate') : l.points;
-    return Object.assign({}, l, { points, d: delta(points, P) });
-  }).filter(l => l.d && l.d.cur.value > 0);
-  const ranked = lifts.filter(l => l.d.ref).sort((a, b) => (b.d.diff - a.d.diff) || (b.d.repsDiff - a.d.repsDiff));
-  const star = ranked.find(l => l.d.diff > 0 || (l.d.diff === 0 && l.d.repsDiff > 0));
-  const improved = ranked.filter(l => l.d.diff > 0 || (l.d.diff === 0 && l.d.repsDiff > 0)).length;
-  const starText = star ? (star.d.diff > 0 ? `${esc(star.name)} ${signed(round1(star.d.diff))} ${wUnit()} ${periodPhrase(P)}` : `${esc(star.name)} +${star.d.repsDiff} reps ${periodPhrase(P)}`) : '';
-  const strCard = `<div class="card${isOpen('card-str')}" data-card="card-str">
-    <div class="card-head" data-act="toggle"><div style="min-width:0"><div class="card-kicker">Strength</div>
-      <div class="card-big">${lifts.length ? improved + '<small>of ' + ranked.length + ' lifts up</small>' : '<span class="faint">—</span>'}</div>
-      <div class="item-sub" style="margin-top:2px">${lifts.length ? (star ? 'Top mover: ' + starText : ranked.length ? 'No gains ' + periodPhrase(P) + ' yet' : 'Log a lift twice to see your progress') : 'Worked out from your gym log'}</div></div>
-      <div class="head-right">${I.chev}</div></div>
-    <div class="expand"><div class="expand-in">
-      ${star ? `<div class="standout">${I.trend}<span><b>${starText}</b></span></div>` : ''}
-      <div class="expand-body">${lifts.length ? lifts.sort((a, b) => b.d.cur.date.localeCompare(a.d.cur.date)).map(l => `<div class="lift"><div class="grow"><div class="lift-name">${esc(l.name)}</div>
-        <div class="lift-sub">Top set ${useLb() ? fmt(l.d.cur.value, l.d.cur.value % 1 ? 1 : 0) : fmt(l.d.cur.value)} ${wUnit()} × ${l.d.cur.reps}, ${shortDate(l.d.cur.date)}</div></div>${sparkSVG(l.points)}${deltaChip(l.d, wUnit(), { reps: true })}</div>`).join('')
-        : '<div class="empty" style="padding:10px 0 4px">Your lifts appear here automatically once you log workouts in Gym.</div>'}</div>
-    </div></div></div>`;
-
-  /* Measurements */
+  const bfRows = bodyFatReadings(S.bodyFat);
+  const lastBf = bfRows[bfRows.length - 1];
+  const todayBf = bfRows.find(r => r.date === today());
   const M = S.measure, unit = M.unit, mu = t => /%/.test(t) ? '%' : unit;
   if (!U.measType || !M.types.includes(U.measType)) U.measType = (M.types.find(t => M.entries.some(e => e.type === t)) || M.types[0] || null);
   const seriesOf = t => sortByDate(M.entries.filter(e => e.type === t));
-  const summ = M.types.map(t => ({ t, d: delta(seriesOf(t), P) }));
-  const withData = summ.filter(x => x.d);
   const sel = U.measType ? seriesOf(U.measType) : [];
-  const measCard = `<div class="card${isOpen('card-meas')}" data-card="card-meas">
-    <div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">Measurements</div>
-      ${withData.length ? withData.slice(0, 4).map(x => `<div class="lift" style="padding:8px 0"><div class="grow"><span class="lift-name">${esc(x.t)}</span></div><span class="num muted">${fmt(x.d.cur.value)} ${mu(x.t)}</span>${deltaChip(x.d, mu(x.t), { neutral: true })}</div>`).join('')
-        : `<div class="card-big"><span class="faint">—</span></div><div class="item-sub" style="margin-top:2px">Track chest, arms, waist and anything else</div>`}</div>
-      <div class="head-right" style="margin-left:0">${I.chev}</div></div>
-    <div class="expand"><div class="expand-in"><div class="expand-body">
+  return `${progressSubBack('Measures')}
+    <div class="pdash-section">
+      <div class="pdash-stat-head"><span class="pdash-stat-label">Bodyweight</span><span class="pdash-stat-val">${lastW ? bwTxt(lastW.value) + ' ' + wUnit() : '—'}</span></div>
+      ${lastW ? `<p class="pdash-stat-sub">${lastW.date === today() ? 'Today' : shortDate(lastW.date)}</p>` : ''}
+      ${chartHTML}${ranges}
+      <form class="inline-add" data-form="bw" autocomplete="off"><input class="field" name="v" inputmode="decimal" placeholder="Today's weight, ${wUnit()}"><button class="pill pill-gold" type="submit">Log</button></form>
+      <form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>
+      ${bw.length ? `<div class="history" style="margin-top:12px">${bw.slice().reverse().slice(0, 20).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${bwTxt(e.value)} ${wUnit()}</span><button class="del" data-act="del-bw" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
+    </div>
+    <div class="pdash-section">
+      <h3 class="pdash-section-title">Body Fat %</h3>
+      <div class="pdash-stat-val" style="margin-bottom:8px">${lastBf ? fmt(num(lastBf.bf), 1) + '%' : '—'}</div>
+      ${bfRows.length > 1 ? `<div class="bf-spark">${sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf })))}</div>` : ''}
+      <form data-form="bodyfat" autocomplete="off"><label class="bf-label">Body fat (%)<input class="field" name="bf" inputmode="decimal" placeholder="13.4" value="${todayBf ? fmt(todayBf.bf, 1) : ''}"></label><button class="pill pill-gold bf-save" type="submit">${todayBf ? "Update today's BF%" : "Save today's BF%"}</button></form>
+      ${bodyFatHistoryHTML(bfRows, false)}
+    </div>
+    <div class="pdash-section">
+      <h3 class="pdash-section-title">Measurements</h3>
       <div class="meas-pills">${M.types.map(t => `<button class="chip${t === U.measType ? ' on' : ''}" data-act="meas-type" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div>
-      ${U.measType ? chartSVG(sel, mu(U.measType)) : ''}
-      <form class="inline-add" data-form="meas" autocomplete="off">
-        <select class="field" name="t">${M.types.map(t => `<option${t === U.measType ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select>
-        <input class="field" name="v" inputmode="decimal" placeholder="${unit === 'in' ? 'Inches' : 'cm'}"><button class="pill pill-gold" type="submit">Log</button></form>
+      ${U.measType && sel.length ? chartSVG(sel, mu(U.measType)) : ''}
+      <form class="inline-add" data-form="meas" autocomplete="off"><select class="field" name="t">${M.types.map(t => `<option${t === U.measType ? ' selected' : ''}>${esc(t)}</option>`).join('')}</select><input class="field" name="v" inputmode="decimal" placeholder="${unit === 'in' ? 'Inches' : 'cm'}"><button class="pill pill-gold" type="submit">Log</button></form>
       ${sel.length ? `<div class="history" style="margin-top:12px">${sel.slice().reverse().slice(0, 20).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${fmt(e.value)} ${mu(e.type)}</span><button class="del" data-act="del-meas" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
       <form class="inline-add" data-form="meas-type" autocomplete="off"><input class="field" name="t" placeholder="New measurement, e.g. Thighs"><button class="pill" type="submit">Add</button></form>
       <div class="actions"><span class="faint" style="font-size:13px">Units</span><div class="row">
         <button class="chip${unit === 'in' ? ' on' : ''}" data-act="meas-unit" data-u="in">in</button><button class="chip${unit === 'cm' ? ' on' : ''}" data-act="meas-unit" data-u="cm">cm</button>
         ${U.measType ? `<button class="chip" data-act="del-meas-type">Remove ${esc(U.measType)}</button>` : ''}</div></div>
-    </div></div></div></div>`;
-
-  const bfRows = bodyFatReadings(S.bodyFat);
-  const lastBf = bfRows[bfRows.length - 1];
-  const prevBf = bfRows.length > 1 ? bfRows[bfRows.length - 2] : null;
-  const bfChange = lastBf && prevBf ? Math.round((lastBf.bf - prevBf.bf) * 10) / 10 : null;
-  const todayBf = bfRows.find(r => r.date === today());
-  if (!U.bfShown) { U.open.add('card-bf'); U.bfShown = true; }
-  const bfCard = `<div class="card${isOpen('card-bf')}" data-card="card-bf">
-    <div class="card-head" data-act="toggle"><div><div class="card-kicker">Body Fat %</div>
-      <div class="card-big">${lastBf ? fmt(num(lastBf.bf), 1) + '<small>%</small>' : '<span class="faint">—</span>'}</div>
-      <div class="item-sub" style="margin-top:2px">${lastBf ? bodyFatDayLabel(lastBf.date) + (bfChange == null ? '' : ' · ' + (bfChange > 0 ? '+' : '') + fmt(bfChange, 1) + ' vs previous') : 'Log the body fat from your scale'}</div></div>
-      <div class="head-right">${bfRows.length > 1 ? sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf }))) : ''}${I.chev}</div></div>
-    <div class="expand"><div class="expand-in"><div class="expand-body">
-      <form data-form="bodyfat" autocomplete="off">
-        <label class="bf-label">Body fat (%)<input class="field" name="bf" inputmode="decimal" placeholder="13.4" value="${todayBf ? fmt(todayBf.bf, 1) : ''}"></label>
-        <button class="pill pill-gold bf-save" type="submit">${todayBf ? "Update today's BF%" : "Save today's BF%"}</button>
-      </form>
-      ${bfRows.length > 1 ? `<div class="bf-spark">${sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf })))}</div>` : ''}
-      ${bodyFatHistoryHTML(bfRows, false)}
-    </div></div></div></div>`;
-
-  $('#view-progress').innerHTML = hintSlot('progress') + checkinCardHTML() + seg + bwCard + bfCard + photoCardHTML() + strCard + measCard + `
-    <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
-      <div class="backup-mini"><button type="button" data-act="export">Export backup</button><button type="button" data-act="import">Restore backup</button></div>
-      ${updateRowHTML('updateStateProgress')}</div>`;
-  if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
+    </div>`;
+}
+function renderProgressCalendar() {
+  const ym = U.calMonth || today().slice(0, 7);
+  const [yr, mo] = ym.split('-').map(Number);
+  const first = new Date(yr, mo - 1, 1);
+  const daysInMonth = new Date(yr, mo, 0).getDate();
+  const startDay = first.getDay() || 7;
+  const title = MONL[mo - 1] + ' ' + yr;
+  const prevM = mo === 1 ? (yr - 1) + '-12' : yr + '-' + pad(mo - 1);
+  const nextM = mo === 12 ? (yr + 1) + '-01' : yr + '-' + pad(mo + 1);
+  const cells = [];
+  for (let i = 1; i < startDay; i++) cells.push('<span></span>');
+  const workoutDates = new Set();
+  Object.keys(S.workouts).forEach(d => { if (loggedWorkout(S.workouts[d])) workoutDates.add(d); });
+  (S.saved || []).forEach(w => { if (w && loggedWorkout(w)) workoutDates.add(w.date); });
+  for (let d = 1; d <= daysInMonth; d++) {
+    const date = yr + '-' + pad(mo) + '-' + pad(d);
+    const isToday = date === today();
+    const hasWorkout = workoutDates.has(date);
+    const future = date > today();
+    cells.push(`<span class="cal-day${isToday ? ' is-today' : ''}${hasWorkout ? ' has-wo' : ''}${future ? ' is-future' : ''}">${d}</span>`);
+  }
+  const monthWorkouts = [];
+  Object.keys(S.workouts).sort().reverse().forEach(d => {
+    if (!d.startsWith(ym + '-') || !loggedWorkout(S.workouts[d])) return;
+    const w = S.workouts[d];
+    const sets = (w.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0);
+    monthWorkouts.push(`<div class="cal-wo"><span class="cal-wo-date">${shortDate(d)}</span><span class="cal-wo-day">${w.day && DAYNAME[w.day] ? DAYNAME[w.day] : 'Workout'}</span><span class="cal-wo-sets">${sets} sets</span></div>`);
+  });
+  return `${progressSubBack('Calendar')}
+    <div class="pdash-section">
+      <div class="cal-nav"><button type="button" class="icon-btn" data-act="cal-month" data-m="${prevM}">${I.left}</button><span class="cal-title">${esc(title)}</span><button type="button" class="icon-btn" data-act="cal-month" data-m="${nextM}">${I.right}</button></div>
+      <div class="cal-head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}</div>
+      <div class="cal-grid">${cells.join('')}</div>
+    </div>
+    ${monthWorkouts.length ? `<div class="pdash-section"><h3 class="pdash-section-title">Workouts in ${esc(MONL[mo - 1])}</h3>${monthWorkouts.join('')}</div>` : ''}
+    ${photoCardHTML()}`;
+}
+function renderCompete() {
+  const adnanData = STORE.profiles.adnan && STORE.profiles.adnan.data ? normalizeAthlete(STORE.profiles.adnan.data) : blank();
+  const aliRaw = STORE.profiles.ali && STORE.profiles.ali.data ? normalizeAthlete(STORE.profiles.ali.data) : blank();
+  const aliData = overlayAliProgramme(aliRaw);
+  const viewerLb = useLb();
+  const kgToViewer = kg => viewerLb ? Math.round(kg * LB_PER_KG) : Math.round(kg);
+  const vu = viewerLb ? 'lbs' : 'kg';
+  const mon = weekStart(today());
+  const sun = addDays(mon, 6);
+  const inWeek = d => d >= mon && d <= (today() < sun ? today() : sun);
+  const weekWorkouts = data => {
+    let count = 0;
+    Object.keys(data.workouts || {}).forEach(d => { if (inWeek(d) && loggedWorkout(data.workouts[d])) count++; });
+    (data.saved || []).forEach(w => { if (w && inWeek(w.date) && loggedWorkout(w)) count++; });
+    return count;
+  };
+  const aWo = weekWorkouts(adnanData), bWo = weekWorkouts(aliData);
+  const weekMeals = data => {
+    let done = 0, total = 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(mon, i); if (d > today()) break;
+      const day = data.days && data.days[d];
+      const meals = day && Array.isArray(day.meals) ? day.meals : planForDate(d);
+      total += meals.length; done += meals.filter(m => m && m.done).length;
+    }
+    return { done, total: Math.max(total, 21) };
+  };
+  const aMeals = weekMeals(adnanData), bMeals = weekMeals(aliData);
+  const calcStreak = data => {
+    let n = 0;
+    for (let i = 0; i < 60; i++) {
+      const dd = addDays(today(), -i);
+      const w = data.workouts && data.workouts[dd];
+      const day = data.days && data.days[dd];
+      const meals = day && Array.isArray(day.meals) ? day.meals : [];
+      const trained = !!(w && loggedWorkout(w));
+      const ate = meals.length > 0 && meals.every(m => m && m.done);
+      if (trained || ate) n++; else if (i > 0) break;
+    }
+    return n;
+  };
+  const aStreak = calcStreak(adnanData), bStreak = calcStreak(aliData);
+  const weekVolume = data => {
+    let vol = 0;
+    Object.keys(data.workouts || {}).forEach(d => {
+      if (!inWeek(d)) return; const w = data.workouts[d];
+      if (!w || !w.exercises) return;
+      w.exercises.forEach(ex => { (ex.sets || []).filter(s => s && (s.done || num(s.weight) > 0)).forEach(s => { vol += num(s.weight) * num(s.reps); }); });
+    });
+    return vol;
+  };
+  const aVol = weekVolume(adnanData), bVol = weekVolume(aliData);
+  let aScore = 0, bScore = 0;
+  if (aWo > bWo) aScore++; else if (bWo > aWo) bScore++;
+  if (aMeals.done > bMeals.done) aScore++; else if (bMeals.done > aMeals.done) bScore++;
+  if (aStreak > bStreak) aScore++; else if (bStreak > aStreak) bScore++;
+  if (aVol > bVol) aScore++; else if (bVol > aVol) bScore++;
+  const leader = aScore > bScore ? 'Adnan leads ' + aScore + '–' + bScore : bScore > aScore ? 'Ali leads ' + bScore + '–' + aScore : 'Tied ' + aScore + '–' + bScore;
+  const compBar = (aVal, bVal, aLabel, bLabel) => {
+    const max = Math.max(aVal, bVal, 1);
+    const aPct = Math.round(aVal / max * 100), bPct = Math.round(bVal / max * 100);
+    const aWin = aVal > bVal, bWin = bVal > aVal;
+    return `<div class="comp-bar"><div class="comp-bar-left${aWin ? ' is-lead' : ''}"><div class="comp-bar-fill" style="width:${aPct}%"></div><span>${esc(aLabel)}</span></div><div class="comp-bar-right${bWin ? ' is-lead' : ''}"><div class="comp-bar-fill" style="width:${bPct}%"></div><span>${esc(bLabel)}</span></div></div>`;
+  };
+  const rows = [
+    { label: 'Workouts', a: aWo, b: bWo, aLabel: String(aWo), bLabel: String(bWo) },
+    { label: 'Meals hit', a: aMeals.done, b: bMeals.done, aLabel: aMeals.done + '/' + aMeals.total, bLabel: bMeals.done + '/' + bMeals.total },
+    { label: 'Streak', a: aStreak, b: bStreak, aLabel: aStreak + (aStreak === 1 ? ' day' : ' days'), bLabel: bStreak + (bStreak === 1 ? ' day' : ' days') },
+    { label: 'Volume', a: aVol, b: bVol, aLabel: fmtVol(aVol) + ' ' + vu, bLabel: fmtVol(bVol) + ' ' + vu },
+  ];
+  const weekRows = rows.map(r => `<div class="comp-row"><span class="comp-label">${esc(r.label)}</span>${compBar(r.a, r.b, r.aLabel, r.bLabel)}</div>`).join('');
+  const liftMap = new Map();
+  const addLifts = (data, athlete) => {
+    Object.keys(data.workouts || {}).forEach(d => {
+      const w = data.workouts[d]; if (!w || !w.exercises) return;
+      w.exercises.forEach(ex => {
+        if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
+        const key = exKey(ex.name);
+        const done = (ex.sets || []).filter(s => s && (s.done || num(s.weight) > 0));
+        const t = topSet(done); if (!t || !(num(t.weight) > 0)) return;
+        const e1 = epley(num(t.weight), num(t.reps));
+        if (!liftMap.has(key)) liftMap.set(key, { name: ex.name, key: ex.key || '', adnan: 0, ali: 0 });
+        const entry = liftMap.get(key);
+        if (e1 > entry[athlete]) entry[athlete] = e1;
+      });
+    });
+  };
+  addLifts(adnanData, 'adnan'); addLifts(aliData, 'ali');
+  const liftSplit = name => {
+    const n = String(name || '').toLowerCase();
+    if (['smith', 'incline', 'pec', 'fly', 'dip', 'lateral', 'raise', 'preacher', 'bicep', 'curl'].some(p => n.includes(p))) return 'push';
+    if (['pulldown', 'pull down', 't-bar', 'tbar', 'row', 'tricep', 'rope', 'reverse fly', 'rear delt'].some(p => n.includes(p))) return 'pull';
+    if (['leg press', 'deadlift', 'extension', 'adduct', 'calf', 'crunch', 'squat'].some(p => n.includes(p))) return 'legs';
+    return 'push';
+  };
+  const liftFilter = U.competeFilter || 'all';
+  const liftEntries = Array.from(liftMap.values())
+    .filter(e => e.adnan > 0 || e.ali > 0)
+    .filter(e => liftFilter === 'all' || liftSplit(e.name) === liftFilter)
+    .sort((a, b) => Math.max(b.adnan, b.ali) - Math.max(a.adnan, a.ali));
+  const liftRows = liftEntries.map(e => {
+    const aE1 = kgToViewer(e.adnan), bE1 = kgToViewer(e.ali);
+    const diff = aE1 - bE1;
+    const diffLabel = diff > 0 ? '+' + diff + ' ' + vu : diff < 0 ? '+' + Math.abs(diff) + ' ' + vu : 'Tied';
+    const aWin = aE1 > bE1, bWin = bE1 > aE1;
+    const max = Math.max(aE1, bE1, 1);
+    return `<div class="lift-duel"><div class="lift-name">${esc(e.name)}</div><div class="lift-bars">
+      <div class="lift-side left${aWin ? ' is-lead' : ''}"><span>${aE1 > 0 ? aE1 + ' ' + vu : '—'}</span><div class="lift-bar-track"><div class="lift-bar-fill" style="width:${aE1 > 0 ? Math.round(aE1 / max * 100) : 0}%"></div></div></div>
+      <span class="lift-diff${aWin ? ' a-lead' : bWin ? ' b-lead' : ''}">${esc(diffLabel)}</span>
+      <div class="lift-side right${bWin ? ' is-lead' : ''}"><div class="lift-bar-track"><div class="lift-bar-fill" style="width:${bE1 > 0 ? Math.round(bE1 / max * 100) : 0}%"></div></div><span>${bE1 > 0 ? bE1 + ' ' + vu : '—'}</span></div>
+    </div></div>`;
+  }).join('');
+  const filterPills = `<div class="comp-filters">${['all', 'push', 'pull', 'legs'].map(f => `<button class="chip${liftFilter === f ? ' on' : ''}" data-act="compete-filter" data-f="${f}">${f === 'all' ? 'All' : f.charAt(0).toUpperCase() + f.slice(1)}</button>`).join('')}</div>`;
+  return `${progressSubBack('Adnan vs Ali')}
+    <div class="compete-header">
+      <div class="compete-athlete"><div class="compete-avatar" style="background:#1B84F5">A</div><span>Adnan</span></div>
+      <div class="compete-vs"><span class="compete-score">${esc(leader)}</span></div>
+      <div class="compete-athlete"><div class="compete-avatar" style="background:#5E5CE6">AL</div><span>Ali</span></div>
+    </div>
+    <div class="pdash-section">
+      <h3 class="pdash-section-title">This Week</h3>
+      <p class="pdash-section-sub">Mon–Sun scoreboard</p>
+      ${weekRows}
+    </div>
+    <div class="pdash-section">
+      <h3 class="pdash-section-title">Lift-by-Lift PR Duel</h3>
+      <p class="pdash-section-sub">Est. 1RM comparison · ${esc(vu)}</p>
+      ${filterPills}
+      <div class="compete-names"><span>Adnan</span><span>Ali</span></div>
+      ${liftRows || '<div class="pdash-empty">No shared lifts logged yet</div>'}
+    </div>`;
+}
+function renderProgress() {
+  const profileName = ACTIVE === 'ali' ? 'Ali' : 'Adnan';
+  const wCount = Object.keys(S.workouts).filter(d => loggedWorkout(S.workouts[d])).length + (S.saved || []).filter(w => w && loggedWorkout(w)).length;
+  const bw = sortByDate(S.bodyweight);
+  const lastW = bw[bw.length - 1];
+  const bwTxt = v => useLb() ? fmt(bodyLb(v), 1) : fmt(v);
+  const profileHeader = `<div class="profile-header">
+    <div class="profile-avatar">${profileName.charAt(0).toUpperCase()}</div>
+    <div class="profile-name">${esc(profileName)}</div>
+    <div class="profile-stats">
+      <div><b>${wCount}</b><span>Workouts</span></div>
+      <div><b>${streakCount(today())}</b><span>Streak</span></div>
+      <div><b>${lastW ? bwTxt(lastW.value) + ' ' + wUnit() : '—'}</b><span>Weight</span></div>
+    </div>
+  </div>`;
+  let body;
+  if (U.progressSub === 'stats') body = renderProgressStats();
+  else if (U.progressSub === 'exercises') body = renderProgressExercises();
+  else if (U.progressSub === 'measures') body = renderProgressMeasures();
+  else if (U.progressSub === 'calendar') body = renderProgressCalendar();
+  else if (U.progressSub === 'compete') body = renderCompete();
+  else body = profileHeader + hintSlot('progress') + weekBarChart() + progressDashGrid() + checkinCardHTML();
+  const settings = U.progressSub ? '' : `<div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
+    <div class="backup-mini"><button type="button" data-act="export">Export backup</button><button type="button" data-act="import">Restore backup</button></div>
+    ${updateRowHTML('updateStateProgress')}</div>`;
+  $('#view-progress').innerHTML = body + settings;
+  if (!U.progressSub && ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
 }
 
 function render() {
-  paintStrength();
+  const _scrollY = window.scrollY;
   if (U.tab !== 'gym') document.body.classList.remove('guiding');
   if (U.tab === 'meals') renderMeals();
   else if (U.tab === 'shop') renderShop();
   else if (U.tab === 'gym') renderGym();
   else renderProgress();
   if (U.tab !== 'gym') paintMoveSheet();
+  window.scrollTo(0, _scrollY);
 }
 
 /* ================= Interactions ================= */
@@ -3152,6 +3578,53 @@ views.addEventListener('click', e => {
     case 'shop-reset': {
       const list = a.dataset.list, prev = JSON.stringify(S.shop[list]);
       S.shop[list] = {}; commit(); toast(list === 'month' ? 'Ticks cleared for your next big shop' : 'Weekly top-up cleared', { undo: () => { S.shop[list] = JSON.parse(prev); commit(); } }); break;
+    }
+    case 'shop-detect-loc': { detectLocation(); break; }
+    case 'shop-region-sheet': {
+      const old = $('#regionSheet'); if (old) old.remove();
+      const loc = getShopLocation();
+      const opts = Object.keys(REGION_STORES).map(k => {
+        const r = REGION_STORES[k];
+        return `<button class="sheet-btn${loc.region === k ? ' on' : ''}" data-act="shop-set-region" data-region="${k}">${esc(r.label)}</button>`;
+      }).join('');
+      const sh = document.createElement('div');
+      sh.id = 'regionSheet'; sh.className = 'bottom-sheet-wrap open';
+      sh.innerHTML = `<button type="button" class="bottom-sheet-scrim" data-act="close-region-sheet"></button>
+        <div class="bottom-sheet"><div class="sheet-grip"></div>
+        <div class="bottom-sheet-head"><h3>Region</h3><button type="button" class="gym-x" data-act="close-region-sheet">${I.x}</button></div>
+        <div class="region-opts">${opts}</div>
+        <form class="region-city-form" data-form="shop-set-city" autocomplete="off" style="padding:12px 16px 20px">
+          <label style="font-size:13px;color:var(--text-faint);margin-bottom:4px;display:block">Custom city</label>
+          <div style="display:flex;gap:8px"><input class="field" name="city" placeholder="e.g. Birmingham" value="${esc(loc.city)}" style="flex:1"><button class="pill pill-gold" type="submit">Set</button></div>
+        </form></div>`;
+      document.body.appendChild(sh);
+      sh.addEventListener('click', ev => {
+        const btn = ev.target.closest('[data-act]'); if (!btn) return;
+        const act = btn.dataset.act;
+        if (act === 'close-region-sheet') { sh.remove(); }
+        else if (act === 'shop-set-region') {
+          setShopLocation({ region: btn.dataset.region, city: '', auto: false });
+          U.shopFilter = 'all'; sh.remove(); render();
+        }
+      });
+      sh.addEventListener('submit', ev => {
+        const f = ev.target.closest('[data-form]'); if (!f) return; ev.preventDefault();
+        if (f.dataset.form === 'shop-set-city') {
+          const city = String(new FormData(f).get('city') || '').trim();
+          const loc = getShopLocation();
+          setShopLocation({ region: loc.region, city, auto: false });
+          sh.remove(); render(); toast(city ? 'City: ' + city : 'City cleared');
+        }
+      });
+      break;
+    }
+    case 'close-region-sheet': { const s = $('#regionSheet'); if (s) s.remove(); break; }
+    case 'shop-set-region': {
+      const r = a.dataset.region;
+      setShopLocation({ region: r, city: '', auto: false });
+      U.shopFilter = 'all';
+      const s = $('#regionSheet'); if (s) s.remove();
+      render(); break;
     }
     case 'set-done': {
       unlockAudio();
@@ -3228,6 +3701,11 @@ views.addEventListener('click', e => {
     case 'gym-prev': shiftGuide(-1); break;
     case 'gym-finish': gymGuideEx = null; finishSession(); break;
     case 'gym-land': gymGuideEx = null; closeGym(); break;
+    case 'gym-discard': {
+      const wd = S.workouts[today()];
+      if (wd) { delete wd.start; delete wd.end; delete wd.dur; wd.exercises = fromTemplate(wd.day || cycleDay(today())); }
+      gymGuideEx = null; commit(); toast('Workout discarded'); break;
+    }
     case 'gym-guide': gymGuideEx = a.dataset.ex || exId; render(); break;
     case 'gym-guide-close': gymGuideEx = null; render(); break;
     case 'gym-today': gymSaved = null; gymMove = null; U.gymDate = today(); render(); window.scrollTo({ top: 0 }); break;
@@ -3272,7 +3750,8 @@ views.addEventListener('click', e => {
     }
     case 'del-set': {
       const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set, .live-set');
-      if (!ex || !row || ex.sets.length < 2) break;
+      if (!ex || !row) break;
+      if (ex.sets.length < 2) { toast('Need at least one set'); break; }
       leave(row, () => { ex.sets = ex.sets.filter(s => s.id !== row.dataset.set); commit(); }); break;
     }
     case 'del-ex': leave(item, () => { const w = ensureWorkout(U.gymDate); w.exercises = w.exercises.filter(x => x.id !== exId); pruneWorkout(U.gymDate); commit(); }); break;
@@ -3293,8 +3772,100 @@ views.addEventListener('click', e => {
       S.measure.types = S.measure.types.filter(x => x !== t); S.measure.entries = S.measure.entries.filter(x => x.type !== t); U.measType = null; commit(); break;
     }
     case 'switch-person': askSwitch(); break;
+    case 'progress-sub': U.progressSub = a.dataset.sub; renderProgress(); window.scrollTo({ top: 0 }); break;
+    case 'progress-back': U.progressSub = null; renderProgress(); window.scrollTo({ top: 0 }); break;
+    case 'progress-range': U.progressRange = a.dataset.r; renderProgress(); break;
+    case 'compete-filter': U.competeFilter = a.dataset.f; renderProgress(); break;
+    case 'cal-month': U.calMonth = a.dataset.m; renderProgress(); break;
+    case 'ex-detail': {
+      const name = a.dataset.exName || (exId && (getWorkout(U.gymDate).exercises.find(x => x.id === exId) || {}).name);
+      if (name) openExerciseDetail(name);
+      break;
+    }
     case 'export': exportData(); break;
     case 'import': importData(); break;
+    case 'set-rest': {
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === (a.dataset.ex || exId));
+      if (!ex) break;
+      const steps = [90, 120, 180, 240];
+      const cur = num(ex.rest) || 180;
+      const idx = steps.findIndex(s => s >= cur);
+      ex.rest = steps[(idx + 1) % steps.length] || 90;
+      ex.restUser = true;
+      save(); render(); break;
+    }
+    case 'rest-toggle': {
+      if (REST) { stopRest(); break; }
+      const rw = S.workouts[today()];
+      if (!rw || !rw.exercises || !rw.exercises.length) break;
+      const lastEx = rw.exercises[rw.exercises.length - 1];
+      startRest(num(lastEx.rest) || 180, lastEx.name);
+      break;
+    }
+    case 'add-exercise': openExercisePicker(); break;
+    case 'close-exercise-picker': closeExercisePicker(); break;
+    case 'pick-exercise': {
+      const key = a.dataset.key, name = a.dataset.name;
+      if (!key && !name) break;
+      const lib = key && LIB[key];
+      const exName = lib ? lib.name : name;
+      const w = S.workouts[today()];
+      if (!w || !w.start || w.end) break;
+      const existing = w.exercises.find(x => exKey(x.name) === exKey(exName));
+      if (existing) { toast(`${exName} already in workout`); break; }
+      const setCount = 3;
+      const reps = lib ? (lib.reps || 8) : '';
+      const rest = lib ? (lib.rest || 180) : 180;
+      w.exercises.push({
+        id: uid(), key: key || '', name: exName, rest, note: '', userAdded: true,
+        sets: Array.from({ length: setCount }, () => ({ id: uid(), reps: '', weight: '', done: false, target: reps }))
+      });
+      save(); closeExercisePicker(); render(); window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }); break;
+    }
+    case 'live-settings': openLiveSettings(); break;
+    case 'close-live-settings': closeLiveSettings(); break;
+    case 'live-ex-action': {
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId);
+      if (!ex) break;
+      openExerciseActionSheet(ex);
+      break;
+    }
+    case 'ex-action-detail': {
+      closeExerciseActionSheet();
+      const name = a.dataset.exName; if (name) openExerciseDetail(name);
+      break;
+    }
+    case 'ex-action-remove-last-set': {
+      closeExerciseActionSheet();
+      const ex2 = getWorkout(U.gymDate).exercises.find(x => x.id === a.dataset.exId);
+      if (!ex2 || !ex2.sets || ex2.sets.length < 2) { toast('Need at least one set'); break; }
+      ex2.sets.pop(); commit(); break;
+    }
+    case 'ex-action-remove-exercise': {
+      closeExerciseActionSheet();
+      const w2 = S.workouts[today()];
+      if (w2) {
+        const removed = w2.exercises.find(x => x.id === a.dataset.exId);
+        if (removed && removed.key) {
+          if (!Array.isArray(w2.removedKeys)) w2.removedKeys = [];
+          if (!w2.removedKeys.includes(removed.key)) w2.removedKeys.push(removed.key);
+        }
+        w2.exercises = w2.exercises.filter(x => x.id !== a.dataset.exId);
+        commit();
+      }
+      break;
+    }
+    case 'close-ex-action': closeExerciseActionSheet(); break;
+    case 'routine-preview': {
+      const day = a.dataset.day; if (day) openRoutinePreview(day);
+      break;
+    }
+    case 'routine-start': {
+      closeRoutinePreview();
+      const day = a.dataset.day; if (day) startSession(day);
+      break;
+    }
+    case 'close-routine-preview': closeRoutinePreview(); break;
   }
 });
 
@@ -3310,6 +3881,14 @@ views.addEventListener('input', e => {
     save();
     if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
     refreshExerciseHead(item, ex); paintLiveHead();
+  } else if (t.dataset.exNote) {
+    const ex = getWorkout(U.gymDate).exercises.find(x => x.id === t.dataset.exNote);
+    if (ex) { ex.note = t.value; save(); }
+  } else if (t.closest('.pex-search')) {
+    const q = t.value.toLowerCase().trim();
+    const list = $('#pexList');
+    if (list) $$('.pex-row', list).forEach(r => { r.hidden = q && !$('.pex-name', r).textContent.toLowerCase().includes(q); });
+    return;
   } else if (t.dataset.tf && U.tplEdit) {
     const tp = S.gym.templates[U.tplEdit].find(x => x.id === t.closest('[data-tpl]').dataset.tpl), f = t.dataset.tf;
     tp[f] = f === 'name' ? t.value : num(t.value); save();
@@ -3318,6 +3897,10 @@ views.addEventListener('input', e => {
 views.addEventListener('change', e => {
   if (e.target.name === 't' && e.target.closest('[data-form="meas"]')) { U.measType = e.target.value; renderProgress(); }
   if (e.target.dataset.gs === 'time' && /^\d{1,2}:\d{2}$/.test(e.target.value)) { S.gym.time = e.target.value; save(); refreshHint(); const k = $('[data-card="card-session"] .card-kicker'); if (k) k.textContent = `${DAYNAME[cycleDay(today())]} day · Gym ${S.gym.time}`; toast('Gym time set to ' + S.gym.time); }
+  if (e.target.dataset.exNote) {
+    const ex = getWorkout(U.gymDate).exercises.find(x => x.id === e.target.dataset.exNote);
+    if (ex) { ex.note = e.target.value; save(); }
+  }
 });
 
 views.addEventListener('submit', e => {
@@ -3353,6 +3936,12 @@ views.addEventListener('submit', e => {
     const t = titleCase(String(fd.get('t') || '')); if (!t) return; ensureMeasType(t); U.measType = t; commit();
   } else if (kind === 'shop-add') {
     const v = String(fd.get('v') || '').trim(); if (!v) return; const r = addShopItem(v); U.open.add('shop-extras'); commit('[data-form="shop-add"] .field'); toast(r);
+  } else if (kind === 'shop-set-city') {
+    const city = String(fd.get('city') || '').trim();
+    const loc = getShopLocation();
+    setShopLocation({ region: loc.region, city, auto: false });
+    const s = $('#regionSheet'); if (s) s.remove();
+    render(); toast(city ? 'City: ' + city : 'City cleared');
   }
 });
 
@@ -3404,7 +3993,7 @@ function hintsFor(tab) {
 }
 function hintInner(h) { return h ? `<button class="nudge" data-act="nudge" data-id="${h.id}" aria-label="${esc(h.text)}. Tap to dismiss"><span class="nudge-dot"></span><span class="nudge-t">${esc(h.text)}</span><span class="nudge-x">${I.x}</span></button>` : ''; }
 function pickHint(tab) { const hs = hintsFor(tab); return hs.length ? hs[U.hintIdx % hs.length] : null; }
-function hintSlot(tab) { const h = pickHint(tab); return `<div class="nudge-slot" data-key="${h ? esc(h.id + h.text) : ''}">${hintInner(h)}</div>`; }
+function hintSlot(tab) { return ''; }
 function refreshHint() {
   const slot = $(`#view-${U.tab} .nudge-slot`); if (!slot) return;
   const h = pickHint(U.tab), key = h ? h.id + h.text : '';
@@ -3415,6 +4004,115 @@ function refreshHint() {
   else slot.innerHTML = hintInner(h);
 }
 function dismissHint(id) { const st = hintState(); if (!st.off.includes(id)) st.off.push(id); localStorage.setItem(HKEY, JSON.stringify(st)); refreshHint(); }
+
+/* ================= Bottom sheets ================= */
+function openExercisePicker() {
+  closeExercisePicker();
+  const sheet = document.createElement('div');
+  sheet.id = 'exercisePickerSheet';
+  sheet.className = 'bottom-sheet-wrap open';
+  const rows = Object.keys(LIB).map(k => {
+    const lib = LIB[k];
+    const hasPhoto = EX_PHOTOS.has(lib.pose || k);
+    const thumb = hasPhoto
+      ? `<img class="picker-thumb" src="assets/exercises/${lib.pose || k}-still.webp" alt="" width="40" height="40">`
+      : `<span class="picker-thumb picker-thumb-fallback">${esc(lib.name.charAt(0))}</span>`;
+    return `<button type="button" class="picker-row" data-act="pick-exercise" data-key="${esc(k)}" data-name="${esc(lib.name)}">
+      ${thumb}<div class="picker-info"><span class="picker-name">${esc(lib.name)}</span><span class="picker-muscle">${esc(lib.muscles || '')}</span></div></button>`;
+  }).join('');
+  sheet.innerHTML = `<button type="button" class="bottom-sheet-scrim" data-act="close-exercise-picker"></button>
+    <div class="bottom-sheet">
+      <div class="sheet-grip"></div>
+      <div class="bottom-sheet-head"><h3>Add Exercise</h3><button type="button" class="gym-x" data-act="close-exercise-picker">${I.x}</button></div>
+      <input class="field picker-search" placeholder="Search exercises..." id="pickerSearch" autocomplete="off">
+      <div class="picker-list" id="pickerList">${rows}</div>
+    </div>`;
+  document.getElementById('views').appendChild(sheet);
+  const search = document.getElementById('pickerSearch');
+  if (search) search.addEventListener('input', () => {
+    const q = search.value.toLowerCase().trim();
+    $$('.picker-row', sheet).forEach(r => { r.hidden = q && !r.dataset.name.toLowerCase().includes(q); });
+  });
+}
+function closeExercisePicker() {
+  const el = document.getElementById('exercisePickerSheet');
+  if (el) el.remove();
+}
+function openLiveSettings() {
+  closeLiveSettings();
+  const sheet = document.createElement('div');
+  sheet.id = 'liveSettingsSheet';
+  sheet.className = 'bottom-sheet-wrap open';
+  sheet.innerHTML = `<button type="button" class="bottom-sheet-scrim" data-act="close-live-settings"></button>
+    <div class="bottom-sheet">
+      <div class="sheet-grip"></div>
+      <div class="bottom-sheet-head"><h3>Settings</h3><button type="button" class="gym-x" data-act="close-live-settings">${I.x}</button></div>
+      <div class="settings-list">
+        <button type="button" class="settings-row" data-act="switch-person">Switch person</button>
+        <button type="button" class="settings-row" data-act="export">Export backup</button>
+        <button type="button" class="settings-row" data-act="import">Restore backup</button>
+        ${updateRowHTML('updateStateLiveSettings')}
+      </div>
+    </div>`;
+  document.getElementById('views').appendChild(sheet);
+}
+function closeLiveSettings() {
+  const el = document.getElementById('liveSettingsSheet');
+  if (el) el.remove();
+}
+function openExerciseActionSheet(ex) {
+  closeExerciseActionSheet();
+  const sheet = document.createElement('div');
+  sheet.id = 'exActionSheet';
+  sheet.className = 'bottom-sheet-wrap open';
+  sheet.innerHTML = `<button type="button" class="bottom-sheet-scrim" data-act="close-ex-action"></button>
+    <div class="bottom-sheet">
+      <div class="sheet-grip"></div>
+      <div class="bottom-sheet-head"><h3>${esc(ex.name)}</h3><button type="button" class="gym-x" data-act="close-ex-action">${I.x}</button></div>
+      <div class="settings-list">
+        <button type="button" class="settings-row" data-act="ex-action-detail" data-ex-name="${esc(ex.name)}">View Exercise Detail</button>
+        <button type="button" class="settings-row" data-act="ex-action-remove-last-set" data-ex-id="${esc(ex.id)}">Remove Last Set</button>
+        <button type="button" class="settings-row settings-row-danger" data-act="ex-action-remove-exercise" data-ex-id="${esc(ex.id)}">Remove Exercise</button>
+      </div>
+    </div>`;
+  document.getElementById('views').appendChild(sheet);
+}
+function closeExerciseActionSheet() {
+  const el = document.getElementById('exActionSheet');
+  if (el) el.remove();
+}
+function openRoutinePreview(day) {
+  closeRoutinePreview();
+  const meta = SPLIT[day];
+  if (!meta) return;
+  const xs = S.gym.templates[day] || [];
+  const rows = xs.map(t => {
+    const lib = (t.key && LIB[t.key]) || libFor(t.name);
+    const hasPhoto = EX_PHOTOS.has((lib && lib.pose) || t.key || '');
+    const thumb = hasPhoto
+      ? `<img class="picker-thumb" src="assets/exercises/${(lib && lib.pose) || t.key}-still.webp" alt="" width="40" height="40">`
+      : `<span class="picker-thumb picker-thumb-fallback">${esc(t.name.charAt(0))}</span>`;
+    const sets = num(t.sets) || (lib && lib.sets) || 0;
+    const reps = (lib && lib.repText) || t.reps || '';
+    return `<div class="picker-row picker-row-static">${thumb}<div class="picker-info"><span class="picker-name">${esc(t.name)}</span><span class="picker-muscle">${sets} sets × ${reps} reps</span></div></div>`;
+  }).join('');
+  const sheet = document.createElement('div');
+  sheet.id = 'routinePreviewSheet';
+  sheet.className = 'bottom-sheet-wrap open';
+  sheet.innerHTML = `<button type="button" class="bottom-sheet-scrim" data-act="close-routine-preview"></button>
+    <div class="bottom-sheet">
+      <div class="sheet-grip"></div>
+      <div class="bottom-sheet-head"><h3>${esc(meta.title)}</h3><button type="button" class="gym-x" data-act="close-routine-preview">${I.x}</button></div>
+      <p class="routine-muscles">${esc(meta.muscles)}</p>
+      <div class="picker-list">${rows}</div>
+      <button type="button" class="pill pill-gold routine-start-btn" data-act="routine-start" data-day="${day}">Start Routine</button>
+    </div>`;
+  document.getElementById('views').appendChild(sheet);
+}
+function closeRoutinePreview() {
+  const el = document.getElementById('routinePreviewSheet');
+  if (el) el.remove();
+}
 
 /* ================= Rest timer ================= */
 const RKEY = 'peakfit.rest';
@@ -3440,7 +4138,9 @@ function paintRest() {
     }
   }
   if (!restBar) return;
-  document.body.classList.toggle('resting', !!REST && !liveOn);
+  const floatingRest = !!REST && !liveOn;
+  document.body.classList.toggle('resting', floatingRest);
+  document.body.classList.toggle('has-floating-rest', floatingRest);
   if (!REST || liveOn) { restBar.classList.remove('show', 'ending'); return; }
   $('#restTime').textContent = clock(left + 999);
   $('#restName').textContent = REST.name || '';
@@ -3543,6 +4243,9 @@ function setTab(tab, initial) {
   $$('.tab').forEach(b => b.classList.toggle('is-active', b.dataset.tab === tab));
   $('#tabInd').style.transform = `translateX(${TABS.indexOf(tab) * 100}%)`;
   $$('.view').forEach(v => { v.hidden = v.dataset.view !== tab; });
+  if (tab !== 'gym') document.body.classList.remove('live-open');
+  const titles = { meals: 'Food', shop: 'Shop', gym: 'Workout', progress: 'Progress' };
+  const st = $('#screenTitle'); if (st) st.textContent = titles[tab] || '';
   render(); afterRender();
   if (!initial) window.scrollTo({ top: 0 });
 }
@@ -3557,11 +4260,12 @@ function applyTheme(t, animate) {
   const mt = $('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', t === 'light' ? '#ffffff' : '#000000');
   if (animate) { clearTimeout(applyTheme._t); applyTheme._t = setTimeout(() => html.classList.remove('theme-fade'), 340); }
 }
-$('#themeBtn').addEventListener('click', () => {
+if ($('#themeBtn')) $('#themeBtn').addEventListener('click', () => {
   const t = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   applyTheme(t, true);
   if (ACTIVE && STORE.profiles[ACTIVE]) { STORE.profiles[ACTIVE].theme = t; persistStore(); }
 });
+if ($('#profileBtn')) $('#profileBtn').addEventListener('click', askSwitch);
 
 /* ================= Toast ================= */
 let toastT;
@@ -3781,7 +4485,7 @@ function runCommand(text) {
 
 /* ================= Voice: capture ================= */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const sheet = $('#voiceSheet'), vInput = $('#voiceInput'), vStatus = $('#voiceStatus'), vNote = $('#voiceNote'), micBtn = $('#micBtn');
+const sheet = $('#voiceSheet'), vInput = $('#voiceInput'), vStatus = $('#voiceStatus'), vNote = $('#voiceNote'), micBtn = $('#micBtn') || document.createElement('button');
 let rec = null, listening = false, finalText = '';
 const IPHONE_HOME_VOICE = 'Voice isn’t supported in the home-screen app on iPhone — use the keyboard mic instead';
 function iosPhone() {
@@ -3984,6 +4688,155 @@ $('#eyeCard').addEventListener('pointerup', e => {
   else $('#eyeCard').style.transform = '';
 });
 $('#eyeCard').addEventListener('pointercancel', () => { eyeDrag = null; const c = $('#eyeCard'); if (c) c.style.transform = ''; });
+
+/* ================= Exercise Detail Sheet ================= */
+let EXD = { name: '', key: '', tab: 'summary', metric: 'weight' };
+function exDetailSessions(name) {
+  const keys = nameKeys(name), out = [];
+  const add = (date, w) => {
+    if (!w || !Array.isArray(w.exercises)) return;
+    w.exercises.forEach(ex => {
+      if (!ex || ex.kind === 'warmup' || ex.kind === 'down') return;
+      if (!keys.has(exKey(ex.name))) return;
+      const done = (ex.sets || []).filter(loggedSet);
+      if (!done.length) return;
+      out.push({ date, sets: done, name: ex.name });
+    });
+  };
+  Object.keys(S.workouts).sort().forEach(d => add(d, S.workouts[d]));
+  (S.saved || []).forEach(w => { if (w && w.date) add(w.date, w); });
+  const seen = new Set();
+  return out.filter(r => { const k = r.date + ':' + r.sets.map(s => s.id).join(','); if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function exDetailMetrics(sessions) {
+  const weight = [], e1rm = [], vol = [];
+  sessions.forEach(r => {
+    let maxW = 0, bestE = 0, maxVol = 0;
+    r.sets.forEach(s => {
+      const w = num(s.weight), rp = num(s.reps);
+      maxW = Math.max(maxW, w);
+      if (w > 0 && rp > 0) bestE = Math.max(bestE, epley(w, rp));
+      maxVol = Math.max(maxVol, w * rp);
+    });
+    if (maxW > 0) weight.push({ date: r.date, value: maxW });
+    if (bestE > 0) e1rm.push({ date: r.date, value: round1(bestE) });
+    if (maxVol > 0) vol.push({ date: r.date, value: round1(maxVol) });
+  });
+  return { weight, e1rm, vol };
+}
+function exDetailPRs(sessions) {
+  const best = { weight: 0, reps: {}, e1rm: 0 }, prs = [];
+  sessions.forEach(r => {
+    r.sets.forEach(s => {
+      const w = num(s.weight), rp = num(s.reps);
+      if (w > best.weight && w > 0) { best.weight = w; prs.push({ date: r.date, kind: 'Heaviest weight', value: (useLb() ? fmtPlate(w) : fmt(w, w % 1 ? 1 : 0)) + ' ' + wUnit() }); }
+      const e = epley(w, rp);
+      if (e > best.e1rm && e > 0) { best.e1rm = e; prs.push({ date: r.date, kind: 'One rep max (est.)', value: (useLb() ? fmt(plateLb(e), 0) : fmt(e, 0)) + ' ' + wUnit() }); }
+      const k = wKey(w);
+      if (w > 0 && rp > 0 && (!best.reps[k] || rp > best.reps[k])) { best.reps[k] = rp; prs.push({ date: r.date, kind: 'Most reps at ' + (useLb() ? fmtPlate(w) : fmt(w, w % 1 ? 1 : 0)) + ' ' + wUnit(), value: rp + ' reps' }); }
+    });
+  });
+  return prs.reverse().slice(0, 12);
+}
+function paintExdSummary() {
+  const sessions = exDetailSessions(EXD.name);
+  const metrics = exDetailMetrics(sessions);
+  const prs = exDetailPRs(sessions);
+  const m = EXD.metric;
+  const LB_PER_KG = 2.20462;
+  const pills = [['weight', 'Heaviest Weight'], ['e1rm', 'One Rep Max'], ['vol', 'Best Set Volume']].map(([k, label]) =>
+    `<button type="button" class="exd-pill${m === k ? ' on' : ''}" data-exd-metric="${k}">${esc(label)}</button>`
+  ).join('');
+  const pts = useLb() ? (metrics[m] || []).map(p => ({ date: p.date, value: m === 'vol' ? p.value * LB_PER_KG : plateLb(p.value) })) : (metrics[m] || []);
+  const chart = pts.length >= 2 ? chartSVG(pts, m === 'vol' ? wUnit() + ' vol' : wUnit()) : `<p class="exd-empty">${sessions.length ? 'Not enough data for a chart yet.' : 'No logged sets for this exercise.'}</p>`;
+  const sumPRs = [];
+  const allW = sessions.flatMap(r => r.sets.map(s => num(s.weight))).filter(w => w > 0);
+  const heaviest = allW.length ? Math.max(...allW) : 0;
+  if (heaviest > 0) sumPRs.push({ kind: 'Heaviest Weight', value: (useLb() ? fmtPlate(heaviest) : fmt(heaviest, heaviest % 1 ? 1 : 0)) + ' ' + wUnit() });
+  const all1rm = sessions.flatMap(r => r.sets.map(s => { const w = num(s.weight), rp = num(s.reps); return w > 0 && rp > 0 ? epley(w, rp) : 0; })).filter(v => v > 0);
+  const best1rm = all1rm.length ? Math.max(...all1rm) : 0;
+  if (best1rm > 0) sumPRs.push({ kind: 'Best 1RM', value: (useLb() ? fmt(plateLb(best1rm), 0) : fmt(best1rm, 0)) + ' ' + wUnit() });
+  const allVol = sessions.flatMap(r => r.sets.map(s => num(s.weight) * num(s.reps))).filter(v => v > 0);
+  const bestSetVol = allVol.length ? Math.max(...allVol) : 0;
+  if (bestSetVol > 0) {
+    const bsvSet = sessions.flatMap(r => r.sets).find(s => num(s.weight) * num(s.reps) === bestSetVol);
+    sumPRs.push({ kind: 'Best Set Volume', value: bsvSet ? (useLb() ? fmtPlate(num(bsvSet.weight)) : fmt(num(bsvSet.weight), num(bsvSet.weight) % 1 ? 1 : 0)) + ' ' + wUnit() + ' × ' + num(bsvSet.reps) : fmtInt(bestSetVol) + ' ' + wUnit() });
+  }
+  const sessVols = sessions.map(r => r.sets.reduce((a, s) => a + num(s.weight) * num(s.reps), 0)).filter(v => v > 0);
+  const bestSessVol = sessVols.length ? Math.max(...sessVols) : 0;
+  if (bestSessVol > 0) sumPRs.push({ kind: 'Best Session Volume', value: fmtInt(bestSessVol) + ' ' + wUnit() });
+  const prSummaryHTML = sumPRs.length ? `<div class="exd-prs"><h3><span style="color:#FFD60A;margin-right:6px">🏅</span>Personal Records</h3>${sumPRs.map(p => `<div class="exd-pr"><span class="exd-pr-kind" style="font-weight:700;color:var(--text)">${esc(p.kind)}</span><span class="exd-pr-val" style="color:#1B84F5;font-weight:700">${esc(p.value)}</span></div>`).join('')}</div>` : '';
+  const histPRHTML = prs.length ? `<details class="exd-pr-details" style="padding:0 16px"><summary class="exd-pr-toggle"><span>Set Records</span>${I.chev}</summary><div class="exd-prs" style="padding:0">${prs.map(p => `<div class="exd-pr"><span class="exd-pr-kind">${esc(p.kind)}</span><span class="exd-pr-val">${esc(p.value)}</span><span class="exd-pr-date">${esc(shortDate(p.date))}</span></div>`).join('')}</div></details>` : '';
+  $('#exdSummary').innerHTML = `${chart}<div class="exd-pills">${pills}</div>${prSummaryHTML}${histPRHTML}`;
+  bindChartScrub($('#exdSummary'));
+}
+function paintExdHistory() {
+  const sessions = exDetailSessions(EXD.name).slice().reverse();
+  if (!sessions.length) { $('#exdHistory').innerHTML = '<p class="exd-empty">No history for this exercise.</p>'; return; }
+  const unit = wUnit();
+  $('#exdHistory').innerHTML = `<div class="exd-hist">${sessions.map(r => {
+    const lines = r.sets.map(s => {
+      const w = num(s.weight), rp = num(s.reps);
+      const wTxt = useLb() ? fmtPlate(w) : (w % 1 ? fmt(w, 1) : String(Math.round(w)));
+      if (w > 0 && rp > 0) return wTxt + ' ' + unit + ' × ' + rp;
+      if (w > 0) return wTxt + ' ' + unit;
+      if (rp > 0) return rp + ' reps';
+      return 'Logged';
+    });
+    return `<div class="exd-session"><div class="exd-session-date">${esc(dayLabel(r.date))}</div><div class="exd-session-sets">${lines.map((l, i) => `<div class="exd-set-row"><span class="exd-set-n">${i + 1}</span><span>${esc(l)}</span></div>`).join('')}</div></div>`;
+  }).join('')}</div>`;
+}
+function paintExdHowto() {
+  const c = EXD.key && LIB[EXD.key] ? LIB[EXD.key] : libFor(EXD.name);
+  if (!c) { $('#exdHowto').innerHTML = '<p class="exd-empty">No guide available for this exercise.</p>'; return; }
+  const key = EXD.key || (c && Object.keys(LIB).find(k => LIB[k] === c)) || '';
+  const photo = EX_PHOTOS.has(key) ? `<figure class="exd-photo"><img class="ex-move" src="assets/exercises/${key}.webp" alt="${esc(c.name)}" width="200" height="200" loading="lazy"><img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="200" height="200" loading="lazy"></figure>` : '';
+  const list = (title, items, cls) => items && items.length ? `<div class="exd-block"><h3>${title}</h3><ol class="${cls}">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ol></div>` : '';
+  $('#exdHowto').innerHTML = `<div class="exd-howto">
+    ${photo}
+    <div class="exd-muscles">${esc(c.muscles || '')}</div>
+    ${list('How to do it', c.how, 'exd-steps')}
+    ${list('Form cues', c.cues, 'exd-cues')}
+    ${list('Common mistakes', c.mistakes, 'exd-bad')}
+    ${c.easier || c.harder ? `<div class="exd-block"><h3>Scaling</h3>${c.easier ? '<p><b>Easier.</b> ' + esc(c.easier) + '</p>' : ''}${c.harder ? '<p><b>Harder.</b> ' + esc(c.harder) + '</p>' : ''}</div>` : ''}
+    <p class="exd-credit">Animation: ExerciseDB, 3D male model.</p>
+  </div>`;
+}
+function paintExerciseDetail() {
+  const tab = EXD.tab;
+  $$('#exDetailTabs button').forEach(b => b.classList.toggle('on', b.dataset.exdTab === tab));
+  $('#exdSummary').hidden = tab !== 'summary';
+  $('#exdHistory').hidden = tab !== 'history';
+  $('#exdHowto').hidden = tab !== 'howto';
+  if (tab === 'summary') paintExdSummary();
+  else if (tab === 'history') paintExdHistory();
+  else paintExdHowto();
+}
+function openExerciseDetail(nameOrKey) {
+  let key = '', name = nameOrKey;
+  if (LIB[nameOrKey]) { key = nameOrKey; name = LIB[nameOrKey].name; }
+  else {
+    const lib = libFor(nameOrKey);
+    if (lib) { key = Object.keys(LIB).find(k => LIB[k] === lib) || ''; name = lib.name; }
+  }
+  EXD = { name, key, tab: 'summary', metric: 'weight' };
+  $('#exDetailTitle').textContent = name;
+  const el = $('#exDetail'); el.hidden = false; el.scrollTop = 0;
+  paintExerciseDetail();
+}
+function closeExerciseDetail() {
+  const el = $('#exDetail'); if (el) el.hidden = true;
+}
+$('#exDetailBack').addEventListener('click', closeExerciseDetail);
+$('#exDetail').addEventListener('click', e => {
+  const tab = e.target.closest('[data-exd-tab]');
+  if (tab) { EXD.tab = tab.dataset.exdTab; paintExerciseDetail(); return; }
+  const metric = e.target.closest('[data-exd-metric]');
+  if (metric) { EXD.metric = metric.dataset.exdMetric; paintExdSummary(); return; }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#exDetail') && !$('#exDetail').hidden) closeExerciseDetail();
+});
 
 /* ================= Boot ================= */
 bindChartScrub(views);
@@ -4813,9 +5666,8 @@ if (STORE.picked) {
   if (isTrainer()) renderTrainer();
 } else document.body.classList.add('gate-wait');
 paintRest();
-paintStrength();
 bindChartScrub($('#mkt'));
-$('#strengthBar').addEventListener('click', () => openMarket(strengthBook(S)));
+if ($('#strengthBar')) $('#strengthBar').addEventListener('click', () => openMarket(strengthBook(S)));
 $('#mktBack').addEventListener('click', closeMarket);
 $('#mktRanges').addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b) return; MKT.range = b.dataset.range; paintMarket(); });
 $('#mktMore').addEventListener('click', e => { const b = e.target.closest('[data-lift]'); if (!b) return; MKT.key = b.dataset.lift; paintMarket(); });
@@ -5007,7 +5859,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v71';
+const APP_BUILD = 'peakfit-v72';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
@@ -5021,8 +5873,9 @@ function paintUpdateStatus() {
   if (banner) banner.hidden = UPDATE_STATUS !== 'Update available';
 }
 function offerUpdate() {
-  UPDATE_STATUS = 'Update available';
+  UPDATE_STATUS = 'Updating…';
   paintUpdateStatus();
+  applyUpdate();
 }
 function watchUpdates() {
   if (!('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
@@ -5030,6 +5883,9 @@ function watchUpdates() {
   if (hadController) {
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (updateReloading) return;
+      const _w = typeof S !== 'undefined' && S.workouts && S.workouts[today && today()];
+      const _isLive = _w && _w.start && !_w.end && _w.tick;
+      if (_isLive) return;
       updateReloading = true;
       location.reload();
     });
@@ -5051,7 +5907,7 @@ function watchUpdates() {
   if (document.readyState === 'complete') start();
   else window.addEventListener('load', start);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-  setInterval(check, 3 * 60 * 1000);
+  setInterval(check, 15 * 60 * 1000);
 }
 async function checkForUpdates() {
   if (!UPDATE_REG) { UPDATE_STATUS = "You're up to date"; paintUpdateStatus(); return; }
