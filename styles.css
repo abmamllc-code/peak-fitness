@@ -505,7 +505,8 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .seg button{flex:1;height:32px;border-radius:999px;font-size:13px;font-weight:500;color:var(--text-faint);position:relative;z-index:1;transition:color 200ms var(--ease)}
 .seg button.on{color:var(--on-gold)}
 .seg .seg-ind{position:absolute;top:4px;bottom:4px;left:4px;border-radius:999px;background:var(--gold);transition:transform 280ms var(--ease),width 280ms var(--ease)}
-.head-right{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.head-right{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex:none}
+.card-head .delta{flex:none;max-width:none}
 .standout{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:var(--gold-soft);margin:0 16px 16px;font-size:14px}
 .standout svg{width:18px;height:18px;flex:none;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .standout b{font-weight:500}
@@ -536,6 +537,10 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .lift-sub{font-size:12.5px;color:var(--text-faint);font-variant-numeric:tabular-nums}
 .spark{width:64px;height:24px;flex:none}
 .chart .raw circle{fill:var(--text-faint);opacity:.55}
+.chart .day-dot{fill:var(--bg);stroke:var(--gold);stroke-width:2;pointer-events:none}
+.chart .day-hit{fill:transparent;stroke:none;cursor:pointer}
+.chart .day-dot.on{fill:var(--gold);stroke:var(--gold);filter:drop-shadow(0 0 5px var(--gold))}
+.draw .day-dot{opacity:0;animation:fadein 420ms var(--ease) 520ms forwards}
 .spark path{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .meas-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .inline-add{display:flex;gap:8px;margin-top:12px}
@@ -820,7 +825,19 @@ body.is-trainer .g-kicker,body.is-trainer .td-h,body.is-trainer .td-sec h2,body.
 body.is-trainer .td-ranges button.on,body.is-trainer .td-pill.on{background:#d4af37;border-color:#d4af37;color:#1a1404}
 body.is-trainer .td-hold.on,body.is-trainer .switch-link,body.is-trainer .td-meals li.on::before{color:#d4af37}
 body.is-trainer .chart .line{stroke:#d4af37}
-body.is-trainer .chart .dot{stroke:#d4af37}
+body.is-trainer .chart .dot,body.is-trainer .chart .day-dot{stroke:#d4af37}
+body.is-trainer .chart .day-dot.on{fill:#d4af37;stroke:#f0d36a}
+.td-strip{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin:14px 0 12px}
+.td-strip div{padding:12px 14px;border-radius:18px;background:var(--bg-elev);border:1px solid var(--line)}
+.td-strip span{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
+.td-strip b{display:block;margin-top:4px;font-size:22px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.td-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 16px}
+.td-tabs button{min-height:44px;border-radius:999px;background:var(--bg-elev);border:1px solid var(--line);color:var(--text-muted);font-size:13px;font-weight:800}
+.td-tabs button.on{background:#d4af37;border-color:#d4af37;color:#1a1404}
+.td-current{margin:8px 0 0;color:#d4af37;font-size:14px;font-weight:800}
+.td-more{display:block;margin:8px 0 0;color:#d4af37;font-size:14px;font-weight:800}
+.td-bf-card{margin-top:18px;padding:14px;border-radius:18px;background:var(--bg-elev);border:1px solid var(--line)}
+#tdWeightPane,#tdMealsPane,#tdWorkoutsPane,#tdPhotosPane{padding-bottom:8px}
 .td-weight{margin:4px 0 0;font-size:56px;font-weight:800;letter-spacing:-.05em;line-height:.95;font-variant-numeric:tabular-nums}
 .td-line{margin:6px 0 0;font-size:16px;line-height:1.35}
 .td-sub{margin:14px 0 6px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
@@ -916,9 +933,74 @@ body.guiding .views{padding-top:0}
 .live-guide-card .gym-x{position:absolute;top:10px;right:10px}
 .gym-screen-title{font-size:32px}
 
+/* Hevy-like dark iOS system, PEAK branding */
+:root,[data-theme="dark"]{
+  --bg:#000000;--bg-elev:#1C1C1E;--bg-elev-2:#141416;--bg-hover:#2C2C2E;--bg-sunken:#141416;
+  --line:rgba(255,255,255,.08);--line-strong:rgba(255,255,255,.14);
+  --text:#ffffff;--text-muted:#AEAEB2;--text-faint:#8E8E93;
+  --gold:#0066FF;--gold-light:#2f7bff;--gold-soft:rgba(0,102,255,.18);--on-gold:#ffffff;
+  --frame:#1C1C1E;--frame-line:rgba(255,255,255,.08);
+  --bg-image:none;--shadow:none;--panel-shadow:none;
+  --tabbar-h:78px;
+  --sans:-apple-system,BlinkMacSystemFont,"SF Pro Text","Roboto",system-ui,sans-serif;
+}
+html,body{background-image:none;background-color:#000}
+.card,.gym-card,.meal-row,.photo-card,.who-card,.td-strip div,.td-bf-card,.live-card,.checkin{
+  background:#1C1C1E;border:1px solid rgba(255,255,255,.08);border-radius:14px;box-shadow:none;
+}
+.card{border-radius:14px}
+button:active,.pill:active,.gym-card:active,.meal-row:active,.tab:active{transform:scale(.97)}
+.tabbar{left:0;right:0;bottom:0;transform:none;width:100%;gap:0;padding:4px 10px calc(var(--sab) + 4px);
+  background:rgba(12,12,14,.86);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);
+  border-top:1px solid rgba(255,255,255,.08)}
+.tabs{height:56px;padding:0;border-radius:0;background:transparent;box-shadow:none}
+.tab-ind{display:none}
+.tab{font-size:10px;font-weight:600;letter-spacing:0}
+.tab svg{width:22px;height:22px}
+.mic{width:44px;height:44px;box-shadow:none}
+.views{padding:8px 16px calc(var(--tabbar-h) + var(--sab) + 18px)}
+.topbar{background:rgba(0,0,0,.82);border-bottom:1px solid rgba(255,255,255,.08)}
+.tick{border-radius:14px;box-shadow:none;background:#1C1C1E}
+.gym-home-kicker{margin:4px 0 2px;font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E8E93}
+.gym-card{align-items:stretch;min-height:0;padding:16px;gap:8px}
+.gym-card h2{font-size:28px;letter-spacing:-.03em;line-height:1}
+.gym-go,.gym-start{min-height:52px;height:52px;border-radius:12px;font-size:17px;letter-spacing:0;font-weight:700}
+.live-head{background:rgba(0,0,0,.88);border-bottom:1px solid rgba(255,255,255,.08)}
+.live-day{font-size:17px;letter-spacing:-.02em;text-transform:none;color:#fff}
+.live-finish{min-height:36px;padding:0 14px;font-size:15px;border-radius:999px}
+.live-stats b{color:#0066FF;font-size:22px}
+.live-card{margin:0;padding:16px 0 8px;border:0;border-radius:0;border-bottom:1px solid rgba(255,255,255,.08);background:transparent}
+.live-card.is-complete{border-color:rgba(255,255,255,.08)}
+.live-thumb{width:44px;height:44px;border-radius:999px}
+.live-card-copy h2{color:#0066FF;font-size:17px}
+.live-set:nth-child(even){background:rgba(255,255,255,.03)}
+.live-set.is-done{background:rgba(0,102,255,.16)}
+.live-kg,.live-reps{border:0;border-radius:10px;background:#2C2C2E}
+.live-add{background:#2C2C2E;color:#fff;border-radius:10px}
+.live-rest{border-radius:14px;background:#1C1C1E}
+.restbar{left:12px;right:12px;width:auto;bottom:calc(var(--tabbar-h) + var(--sab) + 8px);transform:none;border-radius:14px;background:rgba(28,28,30,.94)}
+.restbar.show{transform:none}
+.chart{padding:8px 4px 4px;border-radius:14px;background:#1C1C1E;border:1px solid rgba(255,255,255,.08)}
+.chart .grid line{stroke:rgba(255,255,255,.12);stroke-dasharray:3 4}
+.chart .yl{font-size:10px;fill:#8E8E93;font-family:var(--sans)}
+.td-bw{background:#1C1C1E;border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden}
+.td-bw li{display:flex;justify-content:space-between;gap:10px;padding:12px 14px;border-top:1px solid rgba(255,255,255,.08);color:#fff}
+.td-bw li:first-child{border-top:0}
+.td-tabs{padding:3px;border-radius:12px;background:#1C1C1E;border:1px solid rgba(255,255,255,.08)}
+.td-tabs button{border:0;background:transparent;border-radius:10px}
+.td-ranges{padding:3px;border-radius:12px;background:#1C1C1E}
+.td-ranges button{border:0;background:transparent}
+.meal-day{gap:0;background:#1C1C1E;border:1px solid rgba(255,255,255,.08);border-radius:14px;overflow:hidden}
+.meal-row{border:0;border-radius:0;border-top:1px solid rgba(255,255,255,.08);background:transparent}
+.meal-row:first-child{border-top:0}
+.week-day{border-radius:10px;background:#1C1C1E}
+#view-shop .srow{background:transparent}
+.who,.trainer,.trainer-detail,.photos{background-image:none;background:#000}
+body.is-trainer .live-stats b,body.is-trainer .live-card-copy h2{color:#d4af37}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}
+  .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}.draw .day-dot{opacity:1}
   .ex-move{display:none}
   .ex-still{display:block}
 }

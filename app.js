@@ -432,9 +432,18 @@ function keepPreV70Backup(raw) {
     localStorage.setItem(PRE_V70_BACKUP, raw);
   } catch (_) {}
 }
+const PRE_V71_BACKUP = 'peakfit.backup.pre-v71';
+function keepPreV71Backup(raw) {
+  if (!raw) return;
+  try {
+    if (localStorage.getItem(PRE_V71_BACKUP) != null) return;
+    localStorage.setItem(PRE_V71_BACKUP, raw);
+  } catch (_) {}
+}
 function bootProfiles() {
   const raw = localStorage.getItem(STORE_KEY);
   keepPreV70Backup(raw);
+  keepPreV71Backup(raw);
   if (raw) {
     try { STORE = JSON.parse(raw); } catch (_) { STORE = null; }
   }
@@ -608,6 +617,7 @@ function cycleDay(date) {
 }
 const gymMin = () => { const [h, m] = String(S.gym.time || '18:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const restLabel = sec => num(sec) === 180 ? '3–4 min' : (sec >= 60 ? (sec % 60 ? fmt(sec / 60, 1) : sec / 60) + ' min rest' : sec + 's rest');
+const restClock = sec => { const s = Math.max(0, Math.round(num(sec) || 180)); return Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; };
 function tplFor(name) { const k = exKey(name); for (const d of ['push', 'pull', 'legs']) { const t = (S.gym.templates[d] || []).find(x => exKey(x.name) === k); if (t) return t; } return null; }
 function alignLiveWorkout(w, templates) {
   if (!w || w.end || !w.start || !w.day) return false;
@@ -1563,37 +1573,25 @@ function nextSession(from) {
 function renderGymLand(w) {
   const todayDay = cycleDay(today());
   const live = w && w.start && !w.end;
-  const big = day => {
+  const card = day => {
     const meta = SPLIT[day], xs = S.gym.templates[day] || [];
     const on = live && w.day === day;
     const done = w && w.end && w.day === day;
-    const label = on ? 'RESUME' : done ? 'SEE SUMMARY' : 'START';
-    return `<article class="gym-card is-today${on ? ' is-live' : ''}">
-      <div class="gym-kicker">${on ? 'In progress' : done ? 'Saved today' : 'Today'}</div>
-      <h2>Today: ${meta.title}</h2>
+    const label = on ? 'Resume' : done ? 'View Summary' : 'Start Routine';
+    return `<article class="gym-card${day === todayDay ? ' is-today' : ''}${on ? ' is-live' : ''}">
+      <div class="gym-kicker">${on ? 'In progress' : day === todayDay ? 'Today' : 'Routine'}</div>
+      <h2>${esc(DAYNAME[day])}</h2>
       <p class="gym-muscles">${esc(meta.muscles)}</p>
-      <p class="gym-line">${esc(meta.line)}</p>
       <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
       ${planList(day)}
       <button type="button" class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
   };
-  const rest = () => {
+  const rest = todayDay === 'rest' ? (() => {
     const nxt = nextSession(today());
-    return `<article class="gym-card is-today">
-      <div class="gym-kicker">Today</div>
-      <h2>Rest day</h2>
-      <p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p>
-    </article>`;
-  };
-  const slim = day => {
-    const on = live && w.day === day;
-    const xs = S.gym.templates[day] || [];
-    return `<button type="button" class="gym-slim" data-act="gym-start" data-day="${day}"><b>${on ? 'Resume ' : ''}${esc(DAYNAME[day])}</b><span>${xs.length} exercises · about ${dayMinutes(day)} min</span></button>`;
-  };
-  const todayCard = todayDay === 'rest' ? rest() : big(todayDay);
-  const rows = ['push', 'pull', 'legs'].filter(d => d !== todayDay).map(slim).join('');
-  return `<div class="gym-land">${todayCard}${rows}</div>`;
+    return `<article class="gym-card is-today"><div class="gym-kicker">Today</div><h2>Rest day</h2><p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p></article>`;
+  })() : '';
+  return `<div class="gym-land"><p class="gym-home-kicker">Routines</p>${rest}${['push', 'pull', 'legs'].map(card).join('')}</div>`;
 }
 function renderGymHist(date) {
   const rows = [];
@@ -1684,7 +1682,7 @@ function renderGymLive(w) {
     return `<article class="live-card${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
       <header class="live-card-h">
         ${liveThumb(e)}
-        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · ${esc(restLabel(num(e.rest) || 180))}</p></div>
+        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · Rest Timer: ${esc(restClock(num(e.rest) || 180))}</p></div>
       </header>
       <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span></span><span></span></div>
       <div class="live-sets">${(e.sets || []).map((s, i) => liveSetRow(e, s, i)).join('')}</div>
@@ -1695,7 +1693,7 @@ function renderGymLive(w) {
     <div class="live-head" id="liveHead">
       <div class="live-head-top">
         <button type="button" class="live-close" data-act="gym-land">Close</button>
-        <p class="live-day">${esc(DAYNAME[w.day] || 'Workout')}</p>
+        <p class="live-day">Log Workout</p>
         <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
       </div>
       <div class="live-stats">
@@ -1730,7 +1728,7 @@ function paintLiveHead() {
     const total = (ex.sets || []).length;
     card.classList.toggle('is-complete', total > 0 && done === total);
     const line = $('.live-card-copy p', card);
-    if (line) line.textContent = done + '/' + total + ' sets · ' + restLabel(num(ex.rest) || 180);
+    if (line) line.textContent = done + '/' + total + ' sets · Rest Timer: ' + restClock(num(ex.rest) || 180);
   });
 }
 function renderGymGuide(w) {
@@ -1826,7 +1824,7 @@ function monotonePath(pts) {
 }
 function chartSVG(points, unit, raw) {
   if (!points.length) return `<div class="empty" style="padding:18px 0">No entries yet</div>`;
-  const id = 'g' + (++chartN), W = Math.max(240, Math.round(Math.min(window.innerWidth || 380, 520) - 66)), H = 150, L = 4, R = 4, T = 14, B = 22;
+  const id = 'g' + (++chartN), W = Math.max(240, Math.round(Math.min(window.innerWidth || 380, 520) - 66)), H = 168, L = 4, R = 34, T = 14, B = 22;
   const vals = points.map(p => p.value).concat((raw || []).map(p => p.value)); let lo = Math.min(...vals), hi = Math.max(...vals);
   const padv = (hi - lo) * 0.18 || Math.max(1, hi * 0.02); lo -= padv; hi += padv;
   const t0 = parseISO(points[0].date).getTime(), t1 = parseISO(points[points.length - 1].date).getTime();
@@ -1835,19 +1833,26 @@ function chartSVG(points, unit, raw) {
   const xy = points.map((p, i) => [round1(X(p, i)), round1(Y(p.value))]);
   const line = monotonePath(xy), last = xy[xy.length - 1];
   const area = `${line} L${last[0]},${H - B} L${xy[0][0]},${H - B} Z`;
-  const grid = [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${W}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}"/>`).join('');
-  const data = esc(JSON.stringify(points.map((p, i) => ({ x: xy[i][0], y: xy[i][1], v: p.value, d: p.date }))));
+  const grid = [0, 0.5, 1].map(f => `<line x1="0" x2="${W - R}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}"/>`).join('');
+  const ylabs = [hi, (hi + lo) / 2, lo].map((v, i) => `<text class="yl" x="${W}" y="${T + (H - T - B) * (i / 2) + 3}" text-anchor="end">${fmt(v, 1)}</text>`).join('');
+  const daily = raw && raw.length ? raw : points;
+  const mark = daily.map((p, i) => {
+    const prev = i ? daily[i - 1] : null;
+    return { x: round1(X(p, i)), y: round1(Y(p.value)), v: p.value, d: p.date, prev: prev ? prev.value : null };
+  });
+  const data = esc(JSON.stringify(mark));
+  const r = mark.length > 40 ? 3.1 : 4.2;
+  const dots = mark.map(p => `<circle class="day-dot" data-day="${esc(p.d)}" cx="${p.x}" cy="${p.y}" r="${r}"/><circle class="day-hit" data-day="${esc(p.d)}" cx="${p.x}" cy="${p.y}" r="12"/>`).join('');
   return `<div class="chart draw" data-points="${data}" data-unit="${esc(unit)}" data-w="${W}">
     <svg viewBox="0 0 ${W} ${H}">
       <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gold)" stop-opacity=".28"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
-      <g class="grid">${grid}</g>
-      ${raw && raw.length > 1 ? `<g class="raw">${raw.map((p, i) => `<circle cx="${round1(X(p, i))}" cy="${round1(Y(p.value))}" r="2.2"/>`).join('')}</g>` : ''}
+      <g class="grid">${grid}</g>${ylabs}
       ${points.length > 1 ? `<path class="area" d="${area}" style="fill:url(#${id})"/><path class="line" d="${line}" pathLength="1"/>` : ''}
+      <g class="days">${dots}</g>
       <line class="cursor" x1="0" x2="0" y1="${T - 6}" y2="${H - B}"/>
-      <circle class="dot" cx="${last[0]}" cy="${last[1]}" r="3.6"/>
       <circle class="cursor-dot" cx="0" cy="0" r="3.6"/>
       <text class="ax" x="0" y="${H - 5}">${shortDate(points[0].date)}</text>
-      ${points.length > 1 ? `<text class="ax" x="${W}" y="${H - 5}" text-anchor="end">${shortDate(points[points.length - 1].date)}</text>` : ''}
+      ${points.length > 1 ? `<text class="ax" x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(points[points.length - 1].date)}</text>` : ''}
     </svg><div class="chart-tip"></div></div>`;
 }
 function sparkSVG(points) {
@@ -1859,19 +1864,58 @@ function sparkSVG(points) {
 /* Scrub: touch/drag across a chart to read values */
 function bindChartScrub(root) {
   root.addEventListener('pointermove', onScrub); root.addEventListener('pointerdown', onScrub);
-  ['pointerleave', 'pointerup', 'pointercancel'].forEach(ev => root.addEventListener(ev, e => { const c = e.target.closest && e.target.closest('.chart'); if (c) c.classList.remove('scrub'); }));
+  ['pointerleave', 'pointerup', 'pointercancel'].forEach(ev => root.addEventListener(ev, e => { const c = e.target.closest && e.target.closest('.chart'); if (c && !c.dataset.picked) c.classList.remove('scrub'); }));
+}
+function chartDelta(point) {
+  if (!point || point.prev == null) return '';
+  const d = Math.round((point.v - point.prev) * 10) / 10;
+  return (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d), 1);
+}
+function paintChartPick(chart, point, sticky) {
+  if (!chart || !point) return;
+  const svg = $('svg', chart), r = svg.getBoundingClientRect(), W = +chart.dataset.w;
+  const cur = $('.cursor', chart), dot = $('.cursor-dot', chart), tip = $('.chart-tip', chart);
+  cur.setAttribute('x1', point.x); cur.setAttribute('x2', point.x); dot.setAttribute('cx', point.x); dot.setAttribute('cy', point.y);
+  $$('.day-dot', chart).forEach(node => node.classList.toggle('on', node.dataset.day === point.d));
+  const unit = chart.dataset.unit || '';
+  const delta = chartDelta(point);
+  tip.textContent = shortDate(point.d) + ' · ' + fmt(point.v, 1) + (unit ? ' ' + unit : '') + (delta ? ' · ' + delta : '');
+  tip.style.left = Math.max(48, Math.min(r.width - 48, point.x / W * r.width)) + 'px';
+  chart.classList.add('scrub');
+  if (sticky) chart.dataset.picked = point.d;
+  if (chart.closest('#trainerDetail') && TD.key === 'body') paintTrainerPick(point, sticky);
+}
+function paintTrainerPick(point, sticky) {
+  if (!$('#tdN')) return;
+  const delta = chartDelta(point);
+  $('#tdK').textContent = shortDate(point.d);
+  $('#tdN').textContent = fmt(point.v, 1) + ' kg';
+  const chg = $('#tdChg');
+  if (chg) {
+    chg.className = 'td-chg';
+    chg.textContent = delta ? delta + ' kg from previous weigh-in' : 'First weigh-in in this view';
+  }
+  const back = $('#tdCurrent');
+  if (back) back.hidden = !sticky;
+}
+function clearTrainerPick() {
+  const chart = $('#tdChart .chart');
+  if (chart) { delete chart.dataset.picked; chart.classList.remove('scrub'); $$('.day-dot', chart).forEach(node => node.classList.remove('on')); }
+  const back = $('#tdCurrent'); if (back) back.hidden = true;
+  paintTrainerChart();
 }
 function onScrub(e) {
+  const hit = e.target.closest && e.target.closest('[data-day]');
   const c = e.target.closest && e.target.closest('.chart'); if (!c) return;
   const pts = JSON.parse(c.dataset.points || '[]'); if (!pts.length) return;
-  const svg = $('svg', c), r = svg.getBoundingClientRect(), W = +c.dataset.w;
-  const x = (e.clientX - r.left) / r.width * W;
-  let best = pts[0]; pts.forEach(p => { if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p; });
-  const cur = $('.cursor', c), dot = $('.cursor-dot', c), tip = $('.chart-tip', c);
-  cur.setAttribute('x1', best.x); cur.setAttribute('x2', best.x); dot.setAttribute('cx', best.x); dot.setAttribute('cy', best.y);
-  tip.textContent = fmt(best.v) + ' ' + c.dataset.unit + '  ' + shortDate(best.d);
-  tip.style.left = Math.max(48, Math.min(r.width - 48, best.x / W * r.width)) + 'px';
-  c.classList.add('scrub');
+  let best = pts[0];
+  if (hit && hit.dataset.day) best = pts.find(p => p.d === hit.dataset.day) || best;
+  else {
+    const svg = $('svg', c), r = svg.getBoundingClientRect(), W = +c.dataset.w;
+    const x = (e.clientX - r.left) / r.width * W;
+    pts.forEach(p => { if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p; });
+  }
+  paintChartPick(c, best, e.type === 'pointerdown' || !!hit);
 }
 
 /* ================= Weekly progress photos (this phone only) ================= */
@@ -2951,7 +2995,7 @@ function renderProgress() {
   const htIn = ht ? heightInches(ht) : 0;
   const htForm = `<form class="inline-add" data-form="height" autocomplete="off"><input class="field ht-ft" name="ft" inputmode="numeric" placeholder="ft" aria-label="Feet" value="${ht ? Math.floor(htIn / 12) : ''}"><input class="field ht-in" name="in" inputmode="numeric" placeholder="in" aria-label="Inches" value="${ht ? htIn % 12 : ''}"><button class="pill pill-gold" type="submit">Save height</button></form>`;
   const bwCard = `<div class="card${isOpen('card-bw')}" data-card="card-bw">
-    <div class="card-head" data-act="toggle"><div><div class="card-kicker">Bodyweight · 7-day average</div>
+    <div class="card-head" data-act="toggle"><div class="grow"><div class="card-kicker">Bodyweight · 7-day average</div>
       <div class="card-big">${bd ? (useLb() ? fmt(bd.cur.value, 1) : fmt(bd.cur.value)) + '<small>' + wUnit() + '</small>' : '<span class="faint">—</span>'}</div>
       <div class="item-sub" style="margin-top:2px">${lastW ? (lastW.date === today() ? 'Today ' : 'Last weigh-in ') + bwTxt(lastW.value) + ' ' + wUnit() + (lastW.date === today() ? '' : ', ' + shortDate(lastW.date)) + (bd && bd.ref ? ' · avg was ' + (useLb() ? fmt(bd.ref.value, 1) : fmt(bd.ref.value)) + ' on ' + shortDate(bd.ref.date) : '') : 'Log your first weigh-in'}${ht ? ' · Height ' + heightLabel(ht) : ''}</div></div>
       <div class="head-right">${bd ? deltaChip(bd, wUnit(), { neutral: true }) : ''}${I.chev}</div></div>
@@ -4364,7 +4408,7 @@ function loggedSetLines(sets) {
     return 'Ticked';
   });
 }
-let TV = { mealDay: '', plan: 'push', pose: 'front', left: '', right: '', weeks: [] };
+let TV = { tab: 'weight', mealDay: '', plan: 'push', pose: 'front', left: '', right: '', weeks: [], allWeeks: false, allDays: false };
 function trainerKg(kg) { return fmt(num(kg), 1) + ' kg'; }
 function trainerWeighIns(data) {
   return sortByDate(((data && data.bodyweight) || []).filter(b => b && b.date && num(b.value) > 0));
@@ -4451,14 +4495,19 @@ function trainerWeightHTML(data) {
   const rows = trainerWeighIns(data);
   const last = rows[rows.length - 1];
   const weeks = trainerWeightWeeks(data);
-  const weekHTML = weeks.length ? weeks.map(w => `<li><b>${esc(shortDate(w.mon))}</b> ${trainerKg(w.avg)} avg · ${w.n} weigh-in${w.n === 1 ? '' : 's'}</li>`).join('') : '';
-  const dayHTML = rows.slice().reverse().map(b => `<li><b>${esc(shortDate(b.date))}</b> ${trainerKg(b.value)}</li>`).join('');
+  const shownWeeks = TV.allWeeks ? weeks : weeks.slice(0, 4);
+  const days = rows.slice().reverse();
+  const shownDays = TV.allDays ? days : days.slice(0, 7);
+  const weekHTML = shownWeeks.length ? shownWeeks.map(w => `<li><b>${esc(shortDate(w.mon))}</b> ${trainerKg(w.avg)} avg · ${w.n} weigh-in${w.n === 1 ? '' : 's'}</li>`).join('') : '';
+  const dayHTML = shownDays.length ? shownDays.map(b => `<li><b>${esc(shortDate(b.date))}</b> ${trainerKg(b.value)}</li>`).join('') : '';
   return `<section class="td-sec" id="tdWeight"><h2>Weight</h2>
     <p class="td-line">${last ? 'Latest weigh-in · ' + esc(shortDate(last.date)) : 'No weigh-ins'}</p>
     <h3 class="td-sub">Weekly averages</h3>
-    ${weekHTML ? `<ul class="td-bw td-scroll">${weekHTML}</ul>` : '<p class="td-empty">No weekly averages yet</p>'}
+    ${weekHTML ? `<ul class="td-bw${TV.allWeeks ? ' td-scroll' : ''}">${weekHTML}</ul>` : '<p class="td-empty">No weekly averages yet</p>'}
+    ${weeks.length > 4 ? `<button type="button" class="td-more" data-td-more="weeks">${TV.allWeeks ? 'Show fewer weeks' : 'Show all weeks'}</button>` : ''}
     <h3 class="td-sub">Daily weigh-ins</h3>
-    ${dayHTML ? `<ul class="td-bw td-scroll">${dayHTML}</ul>` : '<p class="td-empty">No weigh-ins</p>'}
+    ${dayHTML ? `<ul class="td-bw${TV.allDays ? ' td-scroll' : ''}">${dayHTML}</ul>` : '<p class="td-empty">No weigh-ins</p>'}
+    ${days.length > 7 ? `<button type="button" class="td-more" data-td-more="days">${TV.allDays ? 'Show fewer days' : 'Show all days'}</button>` : ''}
   </section>`;
 }
 function trainerBodyFatHTML(data) {
@@ -4467,7 +4516,9 @@ function trainerBodyFatHTML(data) {
   const prev = rows.length > 1 ? rows[rows.length - 2] : null;
   const delta = last && prev ? Math.round((last.bf - prev.bf) * 10) / 10 : null;
   const deltaTxt = delta == null ? '' : ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta).toFixed(1);
-  return `<section class="td-sec"><h2>Body fat</h2>${last ? `<p class="td-bf"><b>${fmt(num(last.bf), 1)}%</b> · ${esc(shortDate(last.date))}${esc(deltaTxt)}</p>${bodyFatHistoryHTML(rows, true)}` : '<p class="td-empty">No body fat readings</p>'}</section>`;
+  const recent = rows.slice().reverse().slice(0, 4);
+  const hist = recent.length ? `<ul class="td-bw">${recent.map(r => `<li><b>${esc(shortDate(r.date))}</b> ${fmt(num(r.bf), 1)}%</li>`).join('')}</ul>` : '';
+  return `<section class="td-sec td-bf-card"><h2>Body fat</h2>${last ? `<p class="td-bf"><b>${fmt(num(last.bf), 1)}%</b> · ${esc(shortDate(last.date))}${esc(deltaTxt)}</p>${hist}` : '<p class="td-empty">No body fat readings</p>'}</section>`;
 }
 function trainerConsistencyHTML(data) {
   const start = weekMonday(today());
@@ -4478,6 +4529,31 @@ function trainerConsistencyHTML(data) {
     <p class="td-line">${slice.mealsPct == null ? 'No meals ticked this week' : slice.mealsPct + '% meals ticked'}</p>
     <p class="td-line">${summary.streak ? summary.streak + ' day streak' : 'No streak yet'}</p>
   </section>`;
+}
+function trainerData() {
+  return normalizeAthlete(TRAINER_SYNCED.adnan || (localAthlete('adnan') || {}).data || TRAINER_DATA || {});
+}
+function paintTrainerStrip(data) {
+  const rows = trainerWeighIns(data);
+  const last = rows[rows.length - 1];
+  const slice = weekSlice(data, weekMonday(today()));
+  if ($('#tdStripW')) $('#tdStripW').textContent = last ? trainerKg(last.value) : '—';
+  if ($('#tdStripWeek')) $('#tdStripWeek').textContent = slice.workouts + ' workouts · ' + (slice.mealsPct == null ? 'no meals' : slice.mealsPct + '% meals');
+}
+function paintTrainerTabs() {
+  const tab = TV.tab || 'weight';
+  $$('#tdTabs button').forEach(b => b.classList.toggle('on', b.dataset.tdTab === tab));
+  if ($('#tdWeightPane')) $('#tdWeightPane').hidden = tab !== 'weight';
+  if ($('#tdMealsPane')) $('#tdMealsPane').hidden = tab !== 'meals';
+  if ($('#tdWorkoutsPane')) $('#tdWorkoutsPane').hidden = tab !== 'workouts';
+  if ($('#tdPhotosPane')) $('#tdPhotosPane').hidden = tab !== 'photos';
+}
+function paintTrainerPanes(data) {
+  paintTrainerStrip(data);
+  paintTrainerTabs();
+  if ($('#tdWeightLists')) $('#tdWeightLists').innerHTML = trainerWeightHTML(data) + trainerBodyFatHTML(data);
+  if ($('#tdMealsPane')) $('#tdMealsPane').innerHTML = trainerMealPlanHTML(data);
+  if ($('#tdWorkoutLists')) $('#tdWorkoutLists').innerHTML = trainerConsistencyHTML(data) + trainerPlansHTML(data) + trainerLoggedHTML(data);
 }
 function trainerHistory(data) {
   return trainerWeightHTML(data) + trainerConsistencyHTML(data) + trainerBodyFatHTML(data) + trainerMealPlanHTML(data) + trainerPlansHTML(data) + trainerLoggedHTML(data);
@@ -4561,6 +4637,7 @@ function paintTrainerChart() {
     }
   }
   if ($('#tdChart')) $('#tdChart').innerHTML = shown.length >= 2 ? chartSVG(shown, TD.key === 'total' ? '' : trainerUnit()) : `<p class="td-empty">${all.length < 2 ? 'Two sessions and this chart starts.' : 'Nothing in this range yet.'}</p>`;
+  const back = $('#tdCurrent'); if (back) back.hidden = true;
   $$('#tdRanges button').forEach(b => b.classList.toggle('on', b.dataset.tdRange === TD.range));
   $$('#tdHolds .td-hold').forEach(b => b.classList.toggle('on', b.dataset.tdLift === TD.key));
 }
@@ -4612,6 +4689,9 @@ async function paintTrainerPhotos(profile) {
 }
 function openTrainerDetail(id) {
   TRAINER_WHO = 'adnan';
+  TV.tab = 'weight';
+  TV.allWeeks = false;
+  TV.allDays = false;
   TV.mealDay = weekdayOf(today());
   TV.plan = 'push';
   TV.pose = 'front';
@@ -4627,7 +4707,9 @@ function openTrainerDetail(id) {
   panel.scrollTop = 0;
   paintTrainerChart();
   paintTrainerHolds();
-  const hist = $('#tdHistory'); if (hist) hist.innerHTML = newsDetail() + trainerHistory(data) + '<section class="td-sec" id="tdPhotos"><h2>Progress photos</h2><p class="td-empty">Opening photos on this phone…</p></section>';
+  paintTrainerPanes(data);
+  const photos = $('#tdPhotos');
+  if (photos) photos.outerHTML = '<section class="td-sec" id="tdPhotos"><h2>Progress photos</h2><p class="td-empty">Opening photos on this phone…</p></section>';
   paintTrainerPhotos(TRAINER_WHO);
 }
 function renderTrainer() {
@@ -4740,6 +4822,16 @@ $('#mktMore').addEventListener('click', e => { const b = e.target.closest('[data
 $('#trainerRoster').addEventListener('click', e => { const card = e.target.closest('[data-open-detail]'); if (card) openTrainerDetail(card.dataset.openDetail); });
 $('#trainerBack').addEventListener('click', closeTrainerDetail);
 $('#trainerDetail').addEventListener('click', e => {
+  const tab = e.target.closest('[data-td-tab]');
+  if (tab) { TV.tab = tab.dataset.tdTab; paintTrainerTabs(); return; }
+  const more = e.target.closest('[data-td-more]');
+  if (more) {
+    if (more.dataset.tdMore === 'weeks') TV.allWeeks = !TV.allWeeks;
+    else TV.allDays = !TV.allDays;
+    if ($('#tdWeightLists')) $('#tdWeightLists').innerHTML = trainerWeightHTML(trainerData()) + trainerBodyFatHTML(trainerData());
+    return;
+  }
+  if (e.target.closest('[data-td-current]')) { clearTrainerPick(); return; }
   const range = e.target.closest('[data-td-range]');
   if (range) { TD.range = range.dataset.tdRange; paintTrainerChart(); return; }
   const lift = e.target.closest('[data-td-lift]');
@@ -4915,7 +5007,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v70';
+const APP_BUILD = 'peakfit-v71';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

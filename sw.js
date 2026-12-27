@@ -1,7 +1,7 @@
 /* PEAK Fitness service worker — caches the app shell for offline use. */
-const CACHE = 'peakfit-v70';
+const CACHE = 'peakfit-v71';
 const SHELL = [
-  './', './index.html', './styles.css?v=peakfit-v70', './app.js?v=peakfit-v70', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=peakfit-v71', './app.js?v=peakfit-v71', './manifest.webmanifest',
   './assets/icon.svg', './assets/icon-180.png', './assets/icon-192.png', './assets/icon-256.png', './assets/icon-512.png',
   './assets/icon-maskable-512.png', './assets/fonts/roboto-latin.woff2'
 ];
