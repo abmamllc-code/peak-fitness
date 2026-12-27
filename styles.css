@@ -536,6 +536,10 @@ body.resting .views{padding-bottom:calc(var(--tabbar-h) + var(--sab) + 104px)}
 .lift-sub{font-size:12.5px;color:var(--text-faint);font-variant-numeric:tabular-nums}
 .spark{width:64px;height:24px;flex:none}
 .chart .raw circle{fill:var(--text-faint);opacity:.55}
+.chart .day-dot{fill:var(--bg);stroke:var(--gold);stroke-width:2;pointer-events:none}
+.chart .day-hit{fill:transparent;stroke:none;cursor:pointer}
+.chart .day-dot.on{fill:var(--gold);stroke:var(--gold);filter:drop-shadow(0 0 5px var(--gold))}
+.draw .day-dot{opacity:0;animation:fadein 420ms var(--ease) 520ms forwards}
 .spark path{fill:none;stroke:var(--gold);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .meas-pills{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .inline-add{display:flex;gap:8px;margin-top:12px}
@@ -820,7 +824,19 @@ body.is-trainer .g-kicker,body.is-trainer .td-h,body.is-trainer .td-sec h2,body.
 body.is-trainer .td-ranges button.on,body.is-trainer .td-pill.on{background:#d4af37;border-color:#d4af37;color:#1a1404}
 body.is-trainer .td-hold.on,body.is-trainer .switch-link,body.is-trainer .td-meals li.on::before{color:#d4af37}
 body.is-trainer .chart .line{stroke:#d4af37}
-body.is-trainer .chart .dot{stroke:#d4af37}
+body.is-trainer .chart .dot,body.is-trainer .chart .day-dot{stroke:#d4af37}
+body.is-trainer .chart .day-dot.on{fill:#d4af37;stroke:#f0d36a}
+.td-strip{display:grid;grid-template-columns:1.2fr 1fr;gap:10px;margin:14px 0 12px}
+.td-strip div{padding:12px 14px;border-radius:18px;background:var(--bg-elev);border:1px solid var(--line)}
+.td-strip span{display:block;font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
+.td-strip b{display:block;margin-top:4px;font-size:22px;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.td-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 16px}
+.td-tabs button{min-height:44px;border-radius:999px;background:var(--bg-elev);border:1px solid var(--line);color:var(--text-muted);font-size:13px;font-weight:800}
+.td-tabs button.on{background:#d4af37;border-color:#d4af37;color:#1a1404}
+.td-current{margin:8px 0 0;color:#d4af37;font-size:14px;font-weight:800}
+.td-more{display:block;margin:8px 0 0;color:#d4af37;font-size:14px;font-weight:800}
+.td-bf-card{margin-top:18px;padding:14px;border-radius:18px;background:var(--bg-elev);border:1px solid var(--line)}
+#tdWeightPane,#tdMealsPane,#tdWorkoutsPane,#tdPhotosPane{padding-bottom:8px}
 .td-weight{margin:4px 0 0;font-size:56px;font-weight:800;letter-spacing:-.05em;line-height:.95;font-variant-numeric:tabular-nums}
 .td-line{margin:6px 0 0;font-size:16px;line-height:1.35}
 .td-sub{margin:14px 0 6px;font-size:13px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--text-faint)}
@@ -918,7 +934,7 @@ body.guiding .views{padding-top:0}
 
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
-  .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}
+  .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}.draw .day-dot{opacity:1}
   .ex-move{display:none}
   .ex-still{display:block}
 }
