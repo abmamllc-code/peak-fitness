@@ -350,7 +350,8 @@ function blank() {
     saved: [],                          // earlier sessions kept when a second workout starts the same day
     bodyweight: [],                     // [ {id,date,value} ] (kg)
     heightCm: null,                     // centimetres; both profiles show feet and inches
-    bodyFat: [],                        // [ {id,date,bf} ] scale body fat %
+    bodyFat: [],                        // [ {id,date,bf} ] legacy body fat % (preserved, not displayed)
+    bmi: [],                            // [ {id,date,value} ] BMI readings
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
   };
@@ -371,6 +372,7 @@ function normalizeAthlete(d) {
       bodyweight: Array.isArray(d.bodyweight) ? d.bodyweight : [],
       heightCm: num(d.heightCm) > 0 ? num(d.heightCm) : null,
       bodyFat: bodyFatFromSaved(d),
+      bmi: bmiFromSaved(d),
       measure: Object.assign(b.measure, d.measure || {}),
       xp: {
         total: d.xp && num(d.xp.total) || 0,
@@ -3091,6 +3093,28 @@ function bodyFatHistoryHTML(rows, trainer) {
   if (!rows.length) return trainer ? '<p class="td-empty">No body fat readings</p>' : '';
   return `<div class="history bf-history">${rows.slice().reverse().map(r => `<div class="hrow"><span class="d">${esc(bodyFatDayLabel(r.date))}</span><span>${fmt(num(r.bf), 1)}%</span></div>`).join('')}</div>`;
 }
+function cleanBmi(v) {
+  const b = Math.round(num(v) * 10) / 10;
+  if (!isFinite(b) || b <= 5 || b >= 80) return null;
+  return b;
+}
+function bmiFromSaved(d) {
+  const rows = Array.isArray(d && d.bmi) ? d.bmi : [];
+  return bmiReadings(rows);
+}
+function bmiReadings(rows) {
+  const byDate = new Map();
+  (rows || []).forEach(r => {
+    if (!r || !r.date || cleanBmi(r.value) == null) return;
+    byDate.set(r.date, { id: r.id || uid(), date: r.date, value: cleanBmi(r.value) });
+  });
+  return Array.from(byDate.values()).sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
+}
+function bmiDayLabel(date) { return date === today() ? 'Today' : shortDate(date); }
+function bmiHistoryHTML(rows, trainer) {
+  if (!rows.length) return trainer ? '<p class="td-empty">No BMI readings</p>' : '';
+  return `<div class="history bf-history">${rows.slice().reverse().map(r => `<div class="hrow"><span class="d">${esc(bmiDayLabel(r.date))}</span><span>${fmt(num(r.value), 1)}</span></div>`).join('')}</div>`;
+}
 function peakMeter(pct, label) {
   const p = Math.max(0, Math.min(1, num(pct)));
   const width = Math.round(p * 1000) / 10;
@@ -3105,7 +3129,7 @@ function dayCheckin(date) {
     { id: 'meals', label: 'Meals', done: meals.length > 0 && meals.every(m => m.done) },
     { id: 'workout', label: rest ? 'Rest day' : 'Workout', done: rest || trained },
     { id: 'weigh', label: 'Weigh-in', done: (S.bodyweight || []).some(b => b && b.date === date && num(b.value) > 0) },
-    { id: 'bf', label: 'Body fat', done: (S.bodyFat || []).some(r => r && r.date === date && cleanBodyFat(r.bf) != null) },
+    { id: 'bf', label: 'BMI', done: (S.bmi || []).some(r => r && r.date === date && cleanBmi(r.value) != null) },
   ];
 }
 function checkinStreak() {
@@ -3195,7 +3219,7 @@ function progressDashGrid() {
     </button>
     <button type="button" class="pdash-tile" data-act="progress-sub" data-sub="calendar">
       <div class="pdash-icon"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/></svg></div>
-      <div class="pdash-tile-body"><span class="pdash-tile-label">Calendar</span><span class="pdash-tile-val">${streak ? streak + ' day' : '—'}</span></div>
+      <div class="pdash-tile-body"><span class="pdash-tile-label">Progress Tracking</span><span class="pdash-tile-val">${streak ? streak + ' day' : '—'}</span></div>
     </button>
   </div>
   <button type="button" class="compete-card" data-act="progress-sub" data-sub="compete">
@@ -3272,9 +3296,9 @@ function renderProgressMeasures() {
   const ranges = `<div class="pdash-ranges">${['1W', '1M', '3M', 'ALL'].map(r => `<button type="button" class="pdash-range${range === r ? ' on' : ''}" data-act="progress-range" data-r="${r}">${r}</button>`).join('')}</div>`;
   const ht = num(S.heightCm);
   const htIn = ht ? heightInches(ht) : 0;
-  const bfRows = bodyFatReadings(S.bodyFat);
-  const lastBf = bfRows[bfRows.length - 1];
-  const todayBf = bfRows.find(r => r.date === today());
+  const bmiRows = bmiReadings(S.bmi);
+  const lastBmi = bmiRows[bmiRows.length - 1];
+  const todayBmi = bmiRows.find(r => r.date === today());
   const M = S.measure, unit = M.unit, mu = t => /%/.test(t) ? '%' : unit;
   if (!U.measType || !M.types.includes(U.measType)) U.measType = (M.types.find(t => M.entries.some(e => e.type === t)) || M.types[0] || null);
   const seriesOf = t => sortByDate(M.entries.filter(e => e.type === t));
@@ -3289,11 +3313,11 @@ function renderProgressMeasures() {
       ${bw.length ? `<div class="history" style="margin-top:12px">${bw.slice().reverse().slice(0, 20).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${bwTxt(e.value)} ${wUnit()}</span><button class="del" data-act="del-bw" data-id="${e.id}" aria-label="Delete">${I.x}</button></div>`).join('')}</div>` : ''}
     </div>
     <div class="pdash-section">
-      <h3 class="pdash-section-title">Body Fat %</h3>
-      <div class="pdash-stat-val" style="margin-bottom:8px">${lastBf ? fmt(num(lastBf.bf), 1) + '%' : '—'}</div>
-      ${bfRows.length > 1 ? `<div class="bf-spark">${sparkSVG(bfRows.map(r => ({ date: r.date, value: r.bf })))}</div>` : ''}
-      <form data-form="bodyfat" autocomplete="off"><label class="bf-label">Body fat (%)<input class="field" name="bf" inputmode="decimal" placeholder="13.4" value="${todayBf ? fmt(todayBf.bf, 1) : ''}"></label><button class="pill pill-gold bf-save" type="submit">${todayBf ? "Update today's BF%" : "Save today's BF%"}</button></form>
-      ${bodyFatHistoryHTML(bfRows, false)}
+      <h3 class="pdash-section-title">BMI</h3>
+      <div class="pdash-stat-val" style="margin-bottom:8px">${lastBmi ? fmt(num(lastBmi.value), 1) : '—'}</div>
+      ${bmiRows.length > 1 ? `<div class="bf-chart">${chartSVG(bmiRows.map(r => ({ date: r.date, value: r.value })), '')}</div>` : ''}
+      <form data-form="bmi" autocomplete="off"><label class="bf-label">BMI<input class="field" name="bmi" inputmode="decimal" placeholder="20.4" value="${todayBmi ? fmt(todayBmi.value, 1) : ''}"></label><button class="pill pill-gold bf-save" type="submit">${todayBmi ? "Update today's BMI" : "Save today's BMI"}</button></form>
+      ${bmiHistoryHTML(bmiRows, false)}
     </div>
     <div class="pdash-section">
       <h3 class="pdash-section-title">Measurements</h3>
@@ -3335,7 +3359,7 @@ function renderProgressCalendar() {
     const sets = (w.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0);
     monthWorkouts.push(`<div class="cal-wo"><span class="cal-wo-date">${shortDate(d)}</span><span class="cal-wo-day">${w.day && DAYNAME[w.day] ? DAYNAME[w.day] : 'Workout'}</span><span class="cal-wo-sets">${sets} sets</span></div>`);
   });
-  return `${progressSubBack('Calendar')}
+  return `${progressSubBack('Progress Tracking')}
     <div class="pdash-section">
       <div class="cal-nav"><button type="button" class="icon-btn" data-act="cal-month" data-m="${prevM}">${I.left}</button><span class="cal-title">${esc(title)}</span><button type="button" class="icon-btn" data-act="cal-month" data-m="${nextM}">${I.right}</button></div>
       <div class="cal-head">${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map(d => `<span>${d}</span>`).join('')}</div>
@@ -3916,16 +3940,16 @@ views.addEventListener('submit', e => {
     const stored = readBody(raw, todayBw && todayBw.value);
     if (!(stored > 0)) return;
     logBodyweight(stored); U.open.add('card-bw'); commit(); restartDraw($('[data-card="card-bw"]')); toast('Logged bodyweight ' + (useLb() ? fmt(bodyLb(stored), 1) + ' lb' : fmt(stored) + ' kg'));
-  } else if (kind === 'bodyfat') {
-    const bf = cleanBodyFat(fd.get('bf'));
-    if (bf == null) { toast('Enter a body fat % above 0 and below 70', { err: true }); return; }
-    S.bodyFat = bodyFatReadings(S.bodyFat);
-    const hit = S.bodyFat.find(r => r.date === today());
-    if (hit) hit.bf = bf;
-    else S.bodyFat.push({ id: uid(), date: today(), bf });
+  } else if (kind === 'bmi') {
+    const bmi = cleanBmi(fd.get('bmi'));
+    if (bmi == null) { toast('Enter a BMI above 5 and below 80', { err: true }); return; }
+    S.bmi = bmiReadings(S.bmi);
+    const hit = S.bmi.find(r => r.date === today());
+    if (hit) hit.value = bmi;
+    else S.bmi.push({ id: uid(), date: today(), value: bmi });
     U.open.add('card-bf');
     commit();
-    toast((hit ? 'Updated' : 'Saved') + ' body fat ' + fmt(bf, 1) + '%');
+    toast((hit ? 'Updated' : 'Saved') + ' BMI ' + fmt(bmi, 1));
   } else if (kind === 'height') {
     const next = readHeight(fd.get('ft'), fd.get('in'), S.heightCm);
     if (!(next > 0)) return;
@@ -4227,7 +4251,7 @@ function importData() {
   inp.onchange = () => { const file = inp.files[0]; if (!file) return; file.text().then(txt => {
     try {
       const d = JSON.parse(txt);
-      if (!confirm('Restore this backup? Workouts, meals, weigh-ins and body fat will be replaced. Progress photos stay as they are.')) return;
+      if (!confirm('Restore this backup? Workouts, meals, weigh-ins and BMI will be replaced. Progress photos stay as they are.')) return;
       if (!restoreBackupObject(d)) throw 0;
       location.reload();
     } catch (_) { toast('That file is not a PEAK Fitness backup', { err: true }); }
@@ -4355,7 +4379,7 @@ function tickTarget(q, date) {
   return { kind: null, q: q2 };
 }
 function shopResult(it, v) { setGot(it.list, it.id, v); U.open.add('shop-' + it.list); return { msg: `${v ? 'Ticked off' : 'Unticked'} ${it.name}`, tab: 'shop' }; }
-const KNOWN_MEAS = ['chest', 'arms', 'arm', 'bicep', 'biceps', 'waist', 'hips', 'hip', 'thigh', 'thighs', 'neck', 'shoulders', 'shoulder', 'calves', 'calf', 'forearm', 'forearms', 'body fat', 'bodyfat', 'glutes', 'stomach', 'belly'];
+const KNOWN_MEAS = ['chest', 'arms', 'arm', 'bicep', 'biceps', 'waist', 'hips', 'hip', 'thigh', 'thighs', 'neck', 'shoulders', 'shoulder', 'calves', 'calf', 'forearm', 'forearms', 'bmi', 'glutes', 'stomach', 'belly'];
 const NUM = '(\\d+(?:\\.\\d+)?)';
 const cleanExName = s => s.replace(/\b(i|just|did|done|have|log|logged|add|added|record|recorded|today|set|for|on|of|with|at|do|and|then|my|some|exercise)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -4461,8 +4485,8 @@ function interpret(raw) {
     let t = m[1].trim(), v = +m[2]; const explicit = /\b(measurement|measure|measured)\b/.test(s);
     if (m[3] && m[3] !== S.measure.unit && m[3] !== '%' && m[3] !== 'percent') v = m[3] === 'cm' ? v / 2.54 : v * 2.54;
     const existing = bestMatch(t, S.measure.types, x => x, 0.7);
-    if (/^body ?fat$/.test(t)) t = 'Body fat %';
-    const type = existing || ((explicit || KNOWN_MEAS.includes(t) || t === 'Body fat %') ? titleCase(t.replace(/^body fat %$/i, 'Body fat %')) : null);
+    if (/^body ?fat$/.test(t)) t = 'BMI';
+    const type = existing || ((explicit || KNOWN_MEAS.includes(t) || t === 'BMI') ? titleCase(t.replace(/^bmi$/i, 'BMI')) : null);
     if (type) { const tt = logMeasure(type, v); U.measType = tt; U.open.add('card-meas'); return { msg: `Logged ${tt} ${fmt(v)} ${/%/.test(tt) ? '%' : S.measure.unit}`, tab: 'progress' }; }
   }
 
@@ -5364,14 +5388,14 @@ function trainerWeightHTML(data) {
   </section>`;
 }
 function trainerBodyFatHTML(data) {
-  const rows = bodyFatReadings(data && data.bodyFat);
+  const rows = bmiReadings(data && data.bmi);
   const last = rows[rows.length - 1];
   const prev = rows.length > 1 ? rows[rows.length - 2] : null;
-  const delta = last && prev ? Math.round((last.bf - prev.bf) * 10) / 10 : null;
+  const delta = last && prev ? Math.round((last.value - prev.value) * 10) / 10 : null;
   const deltaTxt = delta == null ? '' : ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta).toFixed(1);
   const recent = rows.slice().reverse().slice(0, 4);
-  const hist = recent.length ? `<ul class="td-bw">${recent.map(r => `<li><b>${esc(shortDate(r.date))}</b> ${fmt(num(r.bf), 1)}%</li>`).join('')}</ul>` : '';
-  return `<section class="td-sec td-bf-card"><h2>Body fat</h2>${last ? `<p class="td-bf"><b>${fmt(num(last.bf), 1)}%</b> · ${esc(shortDate(last.date))}${esc(deltaTxt)}</p>${hist}` : '<p class="td-empty">No body fat readings</p>'}</section>`;
+  const hist = recent.length ? `<ul class="td-bw">${recent.map(r => `<li><b>${esc(shortDate(r.date))}</b> ${fmt(num(r.value), 1)}</li>`).join('')}</ul>` : '';
+  return `<section class="td-sec td-bf-card"><h2>BMI</h2>${last ? `<p class="td-bf"><b>${fmt(num(last.value), 1)}</b> · ${esc(shortDate(last.date))}${esc(deltaTxt)}</p>${hist}` : '<p class="td-empty">No BMI readings</p>'}</section>`;
 }
 function trainerConsistencyHTML(data) {
   const start = weekMonday(today());
@@ -5859,7 +5883,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v72';
+const APP_BUILD = 'peakfit-v73';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
