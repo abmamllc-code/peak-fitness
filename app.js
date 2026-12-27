@@ -432,9 +432,18 @@ function keepPreV70Backup(raw) {
     localStorage.setItem(PRE_V70_BACKUP, raw);
   } catch (_) {}
 }
+const PRE_V71_BACKUP = 'peakfit.backup.pre-v71';
+function keepPreV71Backup(raw) {
+  if (!raw) return;
+  try {
+    if (localStorage.getItem(PRE_V71_BACKUP) != null) return;
+    localStorage.setItem(PRE_V71_BACKUP, raw);
+  } catch (_) {}
+}
 function bootProfiles() {
   const raw = localStorage.getItem(STORE_KEY);
   keepPreV70Backup(raw);
+  keepPreV71Backup(raw);
   if (raw) {
     try { STORE = JSON.parse(raw); } catch (_) { STORE = null; }
   }
@@ -608,6 +617,7 @@ function cycleDay(date) {
 }
 const gymMin = () => { const [h, m] = String(S.gym.time || '18:00').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
 const restLabel = sec => num(sec) === 180 ? '3–4 min' : (sec >= 60 ? (sec % 60 ? fmt(sec / 60, 1) : sec / 60) + ' min rest' : sec + 's rest');
+const restClock = sec => { const s = Math.max(0, Math.round(num(sec) || 180)); return Math.floor(s / 60) + 'm ' + String(s % 60).padStart(2, '0') + 's'; };
 function tplFor(name) { const k = exKey(name); for (const d of ['push', 'pull', 'legs']) { const t = (S.gym.templates[d] || []).find(x => exKey(x.name) === k); if (t) return t; } return null; }
 function alignLiveWorkout(w, templates) {
   if (!w || w.end || !w.start || !w.day) return false;
@@ -1563,37 +1573,25 @@ function nextSession(from) {
 function renderGymLand(w) {
   const todayDay = cycleDay(today());
   const live = w && w.start && !w.end;
-  const big = day => {
+  const card = day => {
     const meta = SPLIT[day], xs = S.gym.templates[day] || [];
     const on = live && w.day === day;
     const done = w && w.end && w.day === day;
-    const label = on ? 'RESUME' : done ? 'SEE SUMMARY' : 'START';
-    return `<article class="gym-card is-today${on ? ' is-live' : ''}">
-      <div class="gym-kicker">${on ? 'In progress' : done ? 'Saved today' : 'Today'}</div>
-      <h2>Today: ${meta.title}</h2>
+    const label = on ? 'Resume' : done ? 'View Summary' : 'Start Routine';
+    return `<article class="gym-card${day === todayDay ? ' is-today' : ''}${on ? ' is-live' : ''}">
+      <div class="gym-kicker">${on ? 'In progress' : day === todayDay ? 'Today' : 'Routine'}</div>
+      <h2>${esc(DAYNAME[day])}</h2>
       <p class="gym-muscles">${esc(meta.muscles)}</p>
-      <p class="gym-line">${esc(meta.line)}</p>
       <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
       ${planList(day)}
       <button type="button" class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
     </article>`;
   };
-  const rest = () => {
+  const rest = todayDay === 'rest' ? (() => {
     const nxt = nextSession(today());
-    return `<article class="gym-card is-today">
-      <div class="gym-kicker">Today</div>
-      <h2>Rest day</h2>
-      <p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p>
-    </article>`;
-  };
-  const slim = day => {
-    const on = live && w.day === day;
-    const xs = S.gym.templates[day] || [];
-    return `<button type="button" class="gym-slim" data-act="gym-start" data-day="${day}"><b>${on ? 'Resume ' : ''}${esc(DAYNAME[day])}</b><span>${xs.length} exercises · about ${dayMinutes(day)} min</span></button>`;
-  };
-  const todayCard = todayDay === 'rest' ? rest() : big(todayDay);
-  const rows = ['push', 'pull', 'legs'].filter(d => d !== todayDay).map(slim).join('');
-  return `<div class="gym-land">${todayCard}${rows}</div>`;
+    return `<article class="gym-card is-today"><div class="gym-kicker">Today</div><h2>Rest day</h2><p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p></article>`;
+  })() : '';
+  return `<div class="gym-land"><p class="gym-home-kicker">Routines</p>${rest}${['push', 'pull', 'legs'].map(card).join('')}</div>`;
 }
 function renderGymHist(date) {
   const rows = [];
@@ -1684,7 +1682,7 @@ function renderGymLive(w) {
     return `<article class="live-card${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
       <header class="live-card-h">
         ${liveThumb(e)}
-        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · ${esc(restLabel(num(e.rest) || 180))}</p></div>
+        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · Rest Timer: ${esc(restClock(num(e.rest) || 180))}</p></div>
       </header>
       <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span></span><span></span></div>
       <div class="live-sets">${(e.sets || []).map((s, i) => liveSetRow(e, s, i)).join('')}</div>
@@ -1695,7 +1693,7 @@ function renderGymLive(w) {
     <div class="live-head" id="liveHead">
       <div class="live-head-top">
         <button type="button" class="live-close" data-act="gym-land">Close</button>
-        <p class="live-day">${esc(DAYNAME[w.day] || 'Workout')}</p>
+        <p class="live-day">Log Workout</p>
         <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
       </div>
       <div class="live-stats">
@@ -1730,7 +1728,7 @@ function paintLiveHead() {
     const total = (ex.sets || []).length;
     card.classList.toggle('is-complete', total > 0 && done === total);
     const line = $('.live-card-copy p', card);
-    if (line) line.textContent = done + '/' + total + ' sets · ' + restLabel(num(ex.rest) || 180);
+    if (line) line.textContent = done + '/' + total + ' sets · Rest Timer: ' + restClock(num(ex.rest) || 180);
   });
 }
 function renderGymGuide(w) {
@@ -1826,7 +1824,7 @@ function monotonePath(pts) {
 }
 function chartSVG(points, unit, raw) {
   if (!points.length) return `<div class="empty" style="padding:18px 0">No entries yet</div>`;
-  const id = 'g' + (++chartN), W = Math.max(240, Math.round(Math.min(window.innerWidth || 380, 520) - 66)), H = 150, L = 4, R = 4, T = 14, B = 22;
+  const id = 'g' + (++chartN), W = Math.max(240, Math.round(Math.min(window.innerWidth || 380, 520) - 66)), H = 168, L = 4, R = 34, T = 14, B = 22;
   const vals = points.map(p => p.value).concat((raw || []).map(p => p.value)); let lo = Math.min(...vals), hi = Math.max(...vals);
   const padv = (hi - lo) * 0.18 || Math.max(1, hi * 0.02); lo -= padv; hi += padv;
   const t0 = parseISO(points[0].date).getTime(), t1 = parseISO(points[points.length - 1].date).getTime();
@@ -1835,7 +1833,8 @@ function chartSVG(points, unit, raw) {
   const xy = points.map((p, i) => [round1(X(p, i)), round1(Y(p.value))]);
   const line = monotonePath(xy), last = xy[xy.length - 1];
   const area = `${line} L${last[0]},${H - B} L${xy[0][0]},${H - B} Z`;
-  const grid = [0.25, 0.5, 0.75].map(f => `<line x1="0" x2="${W}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}"/>`).join('');
+  const grid = [0, 0.5, 1].map(f => `<line x1="0" x2="${W - R}" y1="${T + (H - T - B) * f}" y2="${T + (H - T - B) * f}"/>`).join('');
+  const ylabs = [hi, (hi + lo) / 2, lo].map((v, i) => `<text class="yl" x="${W}" y="${T + (H - T - B) * (i / 2) + 3}" text-anchor="end">${fmt(v, 1)}</text>`).join('');
   const daily = raw && raw.length ? raw : points;
   const mark = daily.map((p, i) => {
     const prev = i ? daily[i - 1] : null;
@@ -1847,13 +1846,13 @@ function chartSVG(points, unit, raw) {
   return `<div class="chart draw" data-points="${data}" data-unit="${esc(unit)}" data-w="${W}">
     <svg viewBox="0 0 ${W} ${H}">
       <defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--gold)" stop-opacity=".28"/><stop offset="1" stop-color="var(--gold)" stop-opacity="0"/></linearGradient></defs>
-      <g class="grid">${grid}</g>
+      <g class="grid">${grid}</g>${ylabs}
       ${points.length > 1 ? `<path class="area" d="${area}" style="fill:url(#${id})"/><path class="line" d="${line}" pathLength="1"/>` : ''}
       <g class="days">${dots}</g>
       <line class="cursor" x1="0" x2="0" y1="${T - 6}" y2="${H - B}"/>
       <circle class="cursor-dot" cx="0" cy="0" r="3.6"/>
       <text class="ax" x="0" y="${H - 5}">${shortDate(points[0].date)}</text>
-      ${points.length > 1 ? `<text class="ax" x="${W}" y="${H - 5}" text-anchor="end">${shortDate(points[points.length - 1].date)}</text>` : ''}
+      ${points.length > 1 ? `<text class="ax" x="${W - R}" y="${H - 5}" text-anchor="end">${shortDate(points[points.length - 1].date)}</text>` : ''}
     </svg><div class="chart-tip"></div></div>`;
 }
 function sparkSVG(points) {
