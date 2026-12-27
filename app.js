@@ -103,7 +103,7 @@ const SEED_TARGETS = () => ({ kcal: 0, p: 0, c: 0, f: 0 });
 
 /* Adnan's Push / Pull / Legs. Order, sets, reps and rest are fixed. */
 const CYCLE = ['push', 'pull', 'legs', 'rest'];
-const DAYNAME = { push: 'Push', pull: 'Pull', legs: 'Legs', rest: 'Rest' };
+const DAYNAME = { push: 'Push', pull: 'Pull', legs: 'Legs', rest: 'Rest', empty: 'Workout' };
 const SPLIT = {
   push: { title: 'PUSH', muscles: 'Chest, shoulders, biceps', line: 'Incline press and chest, then shoulders and biceps.' },
   pull: { title: 'PULL', muscles: 'Back, triceps, rear delts', line: 'Pulls first. Then triceps and rear delts.' },
@@ -440,10 +440,19 @@ function keepPreV71Backup(raw) {
     localStorage.setItem(PRE_V71_BACKUP, raw);
   } catch (_) {}
 }
+const PRE_V72_BACKUP = 'peakfit.backup.pre-v72';
+function keepPreV72Backup(raw) {
+  if (!raw) return;
+  try {
+    if (localStorage.getItem(PRE_V72_BACKUP) != null) return;
+    localStorage.setItem(PRE_V72_BACKUP, raw);
+  } catch (_) {}
+}
 function bootProfiles() {
   const raw = localStorage.getItem(STORE_KEY);
   keepPreV70Backup(raw);
   keepPreV71Backup(raw);
+  keepPreV72Backup(raw);
   if (raw) {
     try { STORE = JSON.parse(raw); } catch (_) { STORE = null; }
   }
@@ -572,6 +581,11 @@ const U = {
   mealsDate: today(), gymDate: today(), period: '30',
   open: new Set(), measType: null, lastExercise: null,
   mealsMode: localStorage.getItem('peakfit.mealsMode') === 'shop' ? 'shop' : 'meals', shopFilter: 'all', sumOpen: false, tplEdit: null, hintIdx: 0,
+};
+const HV = {
+  routinesOpen: true, routine: null, feedMore: {}, restPick: null, addEx: false, settings: false, discard: false,
+  exName: null, exTab: 'summary', exMetric: 'weight', weekMetric: 'volume', weekRange: '3M',
+  pane: null, measRange: '3M', measKind: 'bw', exSearch: '', calMonth: null, logSheet: null,
 };
 
 /* ================= Meals model ================= */
@@ -1149,6 +1163,351 @@ const isOpen = id => U.open.has(id) ? ' open' : '';
 
 const mealGuide = () => null;
 
+/* ================= Hevy v72 UI ================= */
+function athleteName() {
+  const p = ACTIVE && STORE && STORE.profiles[ACTIVE];
+  return (p && p.name) || 'Adnan';
+}
+function athleteMark() { return profileInitials(athleteName()); }
+function paintNavTitle() {
+  const el = $('#navTitle'); if (!el) return;
+  const w = S.workouts[today()];
+  const live = U.tab === 'gym' && w && w.start && !w.end && w.guide && w.guide.open !== false && w.guide.phase !== 'done';
+  const panes = { statistics: 'Statistics', exercises: 'Exercises', measures: 'Measures', calendar: 'Calendar' };
+  const titles = { meals: 'Food', shop: 'Shop', gym: live ? 'Log Workout' : 'Workout', progress: HV.pane ? panes[HV.pane] : 'Progress' };
+  el.textContent = titles[U.tab] || 'Workout';
+}
+function closeHv() {
+  HV.routine = null; HV.restPick = null; HV.addEx = false; HV.settings = false; HV.discard = false; HV.logSheet = null;
+  gymGuideEx = null; HV.exName = null;
+  paintHvSheet();
+}
+function thumbBits(ex) {
+  const c = coachOf(ex);
+  const key = (c && c.pose) || (ex && ex.key) || '';
+  if (!EX_PHOTOS.has(key)) return { key: '', html: '<span class="hv-ph">•</span>' };
+  return { key, html: `<img src="assets/exercises/${key}-still.webp" alt="" width="36" height="36">` };
+}
+function workoutFeedRows() {
+  const rows = [];
+  Object.keys(S.workouts || {}).forEach(d => { if (loggedWorkout(S.workouts[d])) rows.push({ date: d, w: S.workouts[d], id: d, saved: false }); });
+  (S.saved || []).forEach(w => { if (w && loggedWorkout(w)) rows.push({ date: w.date, w, id: w.id, saved: true }); });
+  return rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+}
+function sessionVolume(w) {
+  return ((w && w.exercises) || []).reduce((a, e) => a + volume(((e && e.sets) || []).filter(loggedSet)), 0);
+}
+function sessionRecords(w) {
+  return ((w && w.prs) || []).length;
+}
+function feedCardHTML(row) {
+  const w = row.w, xs = (w.exercises || []).filter(e => e && e.kind !== 'warmup' && e.kind !== 'down' && loggedEx(e));
+  const more = !!HV.feedMore[row.id];
+  const shown = more ? xs : xs.slice(0, 3);
+  const extra = Math.max(0, xs.length - 3);
+  const mins = w.dur ? Math.max(1, Math.round(w.dur / 60000)) : (w.start && w.end ? Math.max(1, Math.round((w.end - w.start) / 60000)) : 0);
+  const attr = row.saved ? `data-act="goto-saved" data-id="${esc(row.id)}"` : `data-act="goto-gym" data-date="${esc(row.date)}"`;
+  return `<article class="hv-feed">
+    <button type="button" class="hv-feed-h" ${attr} style="width:100%;text-align:left;color:inherit">
+      <span class="hv-av">${esc(athleteMark())}</span>
+      <span><b>${esc(athleteName())}</b><span>${esc(longDate(row.date))}</span></span>
+    </button>
+    <h3>${esc(DAYNAME[w.day] || 'Workout')}</h3>
+    <div class="hv-feed-stats">
+      <div><span>Time</span><b>${mins ? mins + ' min' : '—'}</b></div>
+      <div><span>Volume</span><b>${fmtVol(sessionVolume(w))} ${esc(wUnit())}</b></div>
+      <div><span>Records</span><b>${sessionRecords(w) ? sessionRecords(w) + ' 🏅' : '—'}</b></div>
+    </div>
+    ${shown.map(ex => {
+      const n = (ex.sets || []).filter(loggedSet).length;
+      const th = thumbBits(ex);
+      return `<div class="hv-exrow">${th.html}<div><b>${esc(ex.name)}</b><span>${n} set${n === 1 ? '' : 's'}</span></div></div>`;
+    }).join('')}
+    ${extra && !more ? `<button type="button" class="hv-see" data-act="feed-more" data-id="${esc(row.id)}">See ${extra} more exercise${extra === 1 ? '' : 's'}</button>` : ''}
+  </article>`;
+}
+function startEmptyWorkout() {
+  const d = today(), cur = S.workouts[d];
+  if (cur && cur.start && !cur.end) { toast('Finish the current workout first'); return; }
+  if (cur && cur.end) parkSavedSession(d, cur);
+  S.workouts[d] = { day: 'empty', empty: true, exercises: [], start: Date.now(), tick: Date.now(), active: 0, guide: { phase: 'work', i: 0, open: true } };
+  save(); U.gymDate = d; HV.routine = null; render(); window.scrollTo({ top: 0 });
+}
+function discardLiveWorkout() {
+  const d = today(), w = S.workouts[d];
+  if (w && w.start && !w.end) delete S.workouts[d];
+  stopRest(); HV.discard = false; gymGuideEx = null;
+  save(); render(); window.scrollTo({ top: 0 });
+}
+function exerciseSessions(name) {
+  const keys = nameKeys(name), rows = [];
+  Object.keys(S.workouts || {}).forEach(d => {
+    const e = ((S.workouts[d] && S.workouts[d].exercises) || []).find(x => keys.has(exKey(x.name)) && loggedEx(x));
+    if (e) rows.push({ date: d, ex: e });
+  });
+  (S.saved || []).forEach(w => {
+    const e = ((w && w.exercises) || []).find(x => keys.has(exKey(x.name)) && loggedEx(x));
+    if (e) rows.push({ date: w.date, ex: e });
+  });
+  return rows.sort((a, b) => a.date < b.date ? -1 : 1);
+}
+function exerciseMetricSeries(name, metric) {
+  return exerciseSessions(name).map(row => {
+    const sets = (row.ex.sets || []).filter(loggedSet);
+    let value = 0;
+    if (metric === 'e1') value = Math.max(0, ...sets.map(s => epley(num(s.weight), num(s.reps))));
+    else if (metric === 'vol') value = Math.max(0, ...sets.map(s => num(s.weight) * num(s.reps)));
+    else value = Math.max(0, ...sets.map(s => num(s.weight)));
+    return { date: row.date, value: useLb() && metric !== 'e1' ? (metric === 'vol' ? Math.round(value * LB_PER_KG) : plateLb(value)) : value };
+  }).filter(p => p.value > 0);
+}
+function exerciseRecords(name) {
+  const sets = [];
+  exerciseSessions(name).forEach(row => (row.ex.sets || []).filter(loggedSet).forEach(s => sets.push(s)));
+  const heaviest = sets.reduce((b, s) => !b || num(s.weight) > num(b.weight) ? s : b, null);
+  const best1 = sets.reduce((b, s) => { const v = epley(num(s.weight), num(s.reps)); return !b || v > b.v ? { s, v } : b; }, null);
+  const bestSet = sets.reduce((b, s) => { const v = num(s.weight) * num(s.reps); return !b || v > b.v ? { s, v } : b; }, null);
+  let bestSess = 0;
+  exerciseSessions(name).forEach(row => { bestSess = Math.max(bestSess, volume((row.ex.sets || []).filter(loggedSet))); });
+  const showW = kg => (useLb() ? fmtPlate(kg) : fmt(num(kg), num(kg) % 1 ? 1 : 0)) + ' ' + wUnit();
+  const showV = kg => fmtVol(kg) + ' ' + wUnit();
+  return [
+    ['Heaviest Weight', heaviest && num(heaviest.weight) ? showW(heaviest.weight) : '—'],
+    ['Best 1RM', best1 && best1.v ? showW(best1.v) : '—'],
+    ['Best Set Volume', bestSet && bestSet.v ? showV(bestSet.v) : '—'],
+    ['Best Session Volume', bestSess ? showV(bestSess) : '—'],
+  ];
+}
+function currentExercise() {
+  if (HV.exName) return { name: HV.exName, key: (libFor(HV.exName) && Object.keys(LIB).find(k => LIB[k] === libFor(HV.exName))) || '' };
+  const w = S.workouts[U.gymDate] || S.workouts[today()];
+  return w && gymGuideEx ? (w.exercises || []).find(x => x && x.id === gymGuideEx) : null;
+}
+function exerciseDetailHTML() {
+  const e = currentExercise(); if (!e) return '';
+  const c = coachOf(e) || { name: e.name, muscles: '', pose: e.key || '', how: [], cues: [], mistakes: [] };
+  const tab = HV.exTab || 'summary';
+  const metric = HV.exMetric || 'weight';
+  const series = exerciseMetricSeries(e.name, metric);
+  const recs = exerciseRecords(e.name);
+  const hist = exerciseSessions(e.name).slice().reverse();
+  const summary = `${series.length ? chartSVG(series, metric === 'vol' ? wUnit() : wUnit()) : '<p class="td-empty">Log this lift to see the chart.</p>'}
+    <div class="hv-pills">
+      <button type="button" class="${metric === 'weight' ? 'on' : ''}" data-act="ex-metric" data-m="weight">Heaviest Weight</button>
+      <button type="button" class="${metric === 'e1' ? 'on' : ''}" data-act="ex-metric" data-m="e1">One Rep Max</button>
+      <button type="button" class="${metric === 'vol' ? 'on' : ''}" data-act="ex-metric" data-m="vol">Best Set Volume</button>
+    </div>
+    <p class="hv-sec">Personal Records</p>
+    ${recs.map(([k, v]) => `<div class="hv-pr"><span>🏅 ${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}`;
+  const history = hist.length ? hist.map(row => `<div class="hv-hist"><b>${esc(longDate(row.date))}</b><span>${esc(setsSummary((row.ex.sets || []).filter(loggedSet)))}</span></div>`).join('') : '<p class="td-empty">No history yet</p>';
+  const howto = `${exercisePhoto(c.pose, e.name)}${blockList('How to do it', c.how || [], 'g-steps')}${blockList('Form cues', c.cues || [], 'g-cues')}${blockList('Avoid', c.mistakes || [], 'g-bad')}<p class="g-credit">Animation: ExerciseDB, 3D male model.</p>`;
+  return `<div class="hv-grip"></div>
+    <div class="hv-sheet-top"><button type="button" class="hv-back" data-act="hv-close" aria-label="Back">‹</button><h2>${esc(e.name)}</h2><span></span></div>
+    <div class="hv-tabs">
+      <button type="button" class="${tab === 'summary' ? 'on' : ''}" data-act="ex-tab" data-t="summary">Summary</button>
+      <button type="button" class="${tab === 'history' ? 'on' : ''}" data-act="ex-tab" data-t="history">History</button>
+      <button type="button" class="${tab === 'howto' ? 'on' : ''}" data-act="ex-tab" data-t="howto">How to</button>
+    </div>
+    ${tab === 'history' ? history : tab === 'howto' ? howto : summary}`;
+}
+function routineSheetHTML(day) {
+  const xs = S.gym.templates[day] || [];
+  return `<div class="hv-grip"></div>
+    <div class="hv-sheet-top"><button type="button" class="hv-back" data-act="hv-close">‹</button><h2>${esc(DAYNAME[day] || 'Routine')}</h2><span></span></div>
+    <div class="hv-exlist">${xs.map(t => {
+      const lib = (t.key && LIB[t.key]) || libFor(t.name);
+      const key = (lib && lib.pose) || t.key || '';
+      const img = EX_PHOTOS.has(key) ? `<img src="assets/exercises/${key}-still.webp" alt="">` : '<span class="hv-ph">•</span>';
+      return `<button type="button" data-act="open-ex" data-name="${esc(t.name)}">${img}<span><b>${esc(t.name)}</b><span class="faint"> ${esc((num(t.sets) || 2) + ' × ' + ((lib && lib.repText) || t.reps || 8))}</span></span></button>`;
+    }).join('')}</div>
+    <button type="button" class="hv-start" data-act="gym-begin" data-day="${esc(day)}" style="margin-top:14px">Start Routine</button>`;
+}
+function restPickHTML() {
+  const w = S.workouts[today()];
+  const ex = w && (w.exercises || []).find(x => x.id === HV.restPick);
+  const cur = num(ex && ex.rest) || 180;
+  const opts = [[0, 'OFF'], [60, '1m'], [120, '2m'], [180, '3m'], [210, '3m 30s'], [240, '4m']];
+  return `<div class="hv-grip"></div><div class="hv-sheet-top"><span></span><h2>Rest Timer</h2><button type="button" class="hv-back" data-act="hv-close">✕</button></div>
+    <div class="hv-pick">${opts.map(([s, l]) => `<button type="button" class="${cur === s ? 'on' : ''}" data-act="rest-set" data-s="${s}">${l}</button>`).join('')}</div>`;
+}
+function addExHTML() {
+  const names = allExerciseNames();
+  return `<div class="hv-grip"></div><div class="hv-sheet-top"><button type="button" class="hv-back" data-act="hv-close">‹</button><h2>Add Exercise</h2><span></span></div>
+    <form data-form="add-ex" autocomplete="off"><input class="field" name="ex" placeholder="Search or add exercise"></form>
+    <div class="hv-exlist">${names.map(n => `<button type="button" data-act="add-ex-pick" data-name="${esc(n)}">${thumbBits({ name: n, key: (libFor(n) && libFor(n).pose) || '' }).html}<b>${esc(n)}</b></button>`).join('')}</div>`;
+}
+function settingsHTML() {
+  return `<div class="hv-grip"></div><div class="hv-sheet-top"><span></span><h2>Settings</h2><button type="button" class="hv-back" data-act="hv-close">✕</button></div>
+    <div class="hv-pick">
+      <button type="button" data-act="switch-person">Switch person</button>
+      <button type="button" data-act="export">Export backup</button>
+      <button type="button" data-act="import">Restore backup</button>
+      <button type="button" data-act="check-update">Check for updates</button>
+    </div>
+    ${updateRowHTML('updateStateSheet')}`;
+}
+function discardHTML() {
+  return `<div class="hv-grip"></div><h2 style="text-align:center;margin:8px 0 16px">Discard this workout?</h2>
+    <button type="button" class="hv-start" data-act="gym-discard-yes" style="background:#FF453A">Discard Workout</button>
+    <button type="button" class="hv-see" data-act="hv-close" style="text-align:center;margin-top:8px">Keep logging</button>`;
+}
+function logSheetHTML() {
+  if (HV.logSheet === 'bw') return `<div class="hv-grip"></div><h2 style="text-align:center">Log Weight</h2>
+    <form class="inline-add" data-form="bw" autocomplete="off"><input class="field" name="v" inputmode="decimal" placeholder="Today's weight, ${wUnit()}"><button class="pill pill-gold" type="submit">Log</button></form>`;
+  if (HV.logSheet === 'bf') return `<div class="hv-grip"></div><h2 style="text-align:center">Log Body Fat %</h2>
+    <form data-form="bodyfat" autocomplete="off"><label class="bf-label">Body fat (%)<input class="field" name="bf" inputmode="decimal" placeholder="13.4"></label><button class="pill pill-gold bf-save" type="submit">Save</button></form>`;
+  return '';
+}
+function paintHvSheet() {
+  const host = $('#hvSheet'), card = $('#hvCard');
+  if (!host || !card) return;
+  let html = '';
+  if (gymGuideEx || HV.exName) html = exerciseDetailHTML();
+  else if (HV.routine) html = routineSheetHTML(HV.routine);
+  else if (HV.restPick) html = restPickHTML();
+  else if (HV.addEx) html = addExHTML();
+  else if (HV.settings) html = settingsHTML();
+  else if (HV.discard) html = discardHTML();
+  else if (HV.logSheet) html = logSheetHTML();
+  host.hidden = !html;
+  card.innerHTML = html;
+  if (html) restartDraw(card);
+}
+function weekBuckets(metric) {
+  const n = HV.weekRange === '1M' ? 4 : HV.weekRange === 'ALL' ? 16 : 12;
+  const end = weekMonday(today());
+  const out = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const start = addDays(end, -7 * i);
+    let value = 0, workouts = 0;
+    for (let d = 0; d < 7; d++) {
+      const date = addDays(start, d); if (date > today()) break;
+      const w = S.workouts[date];
+      if (!w || !loggedWorkout(w)) continue;
+      workouts++;
+      if (metric === 'duration') value += w.dur ? w.dur / 60000 : 0;
+      else if (metric === 'reps') value += (w.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).reduce((b, s) => b + num(s.reps), 0), 0);
+      else value += sessionVolume(w);
+    }
+    out.push({ start, value, workouts });
+  }
+  return out;
+}
+function weekChartHTML() {
+  const metric = HV.weekMetric || 'volume';
+  const rows = weekBuckets(metric);
+  const hi = Math.max(1, ...rows.map(r => r.value));
+  const weekNow = rows[rows.length - 1] || { value: 0, workouts: 0 };
+  const headline = metric === 'duration' ? Math.round(weekNow.value) + ' min' : metric === 'reps' ? fmtInt(weekNow.value) + ' reps' : fmtVol(weekNow.value) + ' ' + wUnit();
+  return `<section class="hv-week">
+    <div class="hv-week-h"><div><b>${esc(headline)}</b><div class="faint">This week · ${weekNow.workouts} workout${weekNow.workouts === 1 ? '' : 's'}</div></div>
+      <button type="button" class="chip" data-act="week-range">${HV.weekRange === '1M' ? 'Last month' : HV.weekRange === 'ALL' ? 'All time' : 'Last 3 months'} ▾</button></div>
+    <div class="hv-bars">${rows.map(r => `<i style="height:${Math.max(2, Math.round(r.value / hi * 100))}%"></i>`).join('')}<em class="hi">${fmt(hi, 0)}</em><em class="mid">${fmt(hi / 2, 0)}</em><em class="lo">0</em></div>
+    <div class="hv-pills">
+      <button type="button" class="${metric === 'duration' ? 'on' : ''}" data-act="week-metric" data-m="duration">Duration</button>
+      <button type="button" class="${metric === 'volume' ? 'on' : ''}" data-act="week-metric" data-m="volume">Volume</button>
+      <button type="button" class="${metric === 'reps' ? 'on' : ''}" data-act="week-metric" data-m="reps">Reps</button>
+    </div>
+  </section>`;
+}
+function progressHomeHTML() {
+  const workouts = workoutFeedRows().length;
+  const bw = sortByDate(S.bodyweight || []);
+  const lastW = bw[bw.length - 1];
+  const streak = streakCount(today());
+  return `<div class="hv-profile">
+      <span class="hv-av">${esc(athleteMark())}</span>
+      <div><h2>${esc(athleteName())}</h2>
+        <div class="hv-pstats">
+          <div><span>Workouts</span><b>${workouts}</b></div>
+          <div><span>Streak</span><b>${streak}</b></div>
+          <div><span>Weight</span><b>${lastW ? (useLb() ? fmt(bodyLb(lastW.value), 1) : fmt(lastW.value)) + ' ' + wUnit() : '—'}</b></div>
+        </div>
+      </div>
+    </div>
+    ${weekChartHTML()}
+    <div class="hv-grid">
+      <button type="button" class="hv-tile" data-act="progress-pane" data-p="statistics">${I.trend}<b>Statistics</b></button>
+      <button type="button" class="hv-tile" data-act="progress-pane" data-p="exercises">${I.clock}<b>Exercises</b></button>
+      <button type="button" class="hv-tile" data-act="progress-pane" data-p="measures">${I.scale}<b>Measures</b></button>
+      <button type="button" class="hv-tile" data-act="progress-pane" data-p="calendar">${I.moon}<b>Calendar</b></button>
+    </div>`;
+}
+function rangeCut(points, range) {
+  if (!points.length || range === 'ALL') return points;
+  const days = range === '1W' ? 7 : range === '1M' ? 31 : 93;
+  const from = addDays(today(), 1 - days);
+  return points.filter(p => p.date >= from);
+}
+function measuresPaneHTML() {
+  const bw = shownSeries(sortByDate(S.bodyweight || []), 'body');
+  const bf = bodyFatReadings(S.bodyFat).map(r => ({ date: r.date, value: r.bf }));
+  const kind = HV.measKind || 'bw';
+  const series = rangeCut(kind === 'bf' ? bf : bw, HV.measRange || '3M');
+  const lastBf = bf[bf.length - 1];
+  return `<button type="button" class="hv-pane-back" data-act="progress-back">‹ Progress</button>
+    <div class="hv-pills">
+      <button type="button" class="${kind === 'bw' ? 'on' : ''}" data-act="meas-kind" data-k="bw">Bodyweight</button>
+      <button type="button" class="${kind === 'bf' ? 'on' : ''}" data-act="meas-kind" data-k="bf">Body Fat %</button>
+    </div>
+    ${series.length ? chartSVG(series, kind === 'bf' ? '%' : wUnit()) : '<p class="td-empty">No readings yet</p>'}
+    <div class="hv-pills">${['1W', '1M', '3M', 'ALL'].map(r => `<button type="button" class="${(HV.measRange || '3M') === r ? 'on' : ''}" data-act="meas-range" data-r="${r}">${r}</button>`).join('')}</div>
+    <div class="live-foot-row">
+      <button type="button" data-act="log-weight">+ Log Weight</button>
+      <button type="button" data-act="log-bf">+ Log BF%</button>
+    </div>
+    ${kind === 'bf' ? bodyFatHistoryHTML(bodyFatReadings(S.bodyFat), false) : (bw.length ? `<div class="history">${sortByDate(S.bodyweight).slice().reverse().slice(0, 20).map(e => `<div class="hrow"><span class="d">${dayLabel(e.date)}</span><span>${useLb() ? fmt(bodyLb(e.value), 1) : fmt(e.value)} ${wUnit()}</span></div>`).join('')}</div>` : '')}
+    ${lastBf ? `<p class="faint" style="margin-top:10px">Latest BF% ${fmt(lastBf.value, 1)}%</p>` : ''}`;
+}
+function statisticsPaneHTML() {
+  const start = weekMonday(today());
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(start, i);
+    const w = S.workouts[date];
+    days.push({ date, on: !!(w && loggedWorkout(w)), label: 'MTWTFSS'[i] });
+  }
+  const muscles = {};
+  workoutFeedRows().slice(0, 20).forEach(row => (row.w.exercises || []).forEach(ex => {
+    const n = (ex.sets || []).filter(loggedSet).length; if (!n) return;
+    const c = coachOf(ex); const m = (c && c.muscles) || 'Other';
+    muscles[m] = (muscles[m] || 0) + n;
+  }));
+  const hi = Math.max(1, ...Object.values(muscles));
+  const book = strengthBook(S);
+  const score = book && book.points && book.points.length ? Math.round(book.points[book.points.length - 1].value) : '—';
+  return `<button type="button" class="hv-pane-back" data-act="progress-back">‹ Progress</button>
+    <div class="hv-days">${days.map(d => `<button type="button" class="${d.on ? 'on' : ''}"><span>${d.label}</span><i>${parseISO(d.date).getDate()}</i></button>`).join('')}</div>
+    <p class="hv-sec">Strength score</p><p style="font-size:28px;font-weight:700">${score}</p>
+    <p class="hv-sec">Sets per muscle</p>
+    ${Object.keys(muscles).slice(0, 8).map(m => `<div class="hv-muscle"><p><span>${esc(m)}</span><b>${muscles[m]}</b></p><i><span style="width:${Math.round(muscles[m] / hi * 100)}%"></span></i></div>`).join('') || '<p class="td-empty">Log a workout to see set counts.</p>'}`;
+}
+function exercisesPaneHTML() {
+  const q = (HV.exSearch || '').toLowerCase();
+  const names = allExerciseNames().filter(n => !q || n.toLowerCase().includes(q));
+  return `<button type="button" class="hv-pane-back" data-act="progress-back">‹ Progress</button>
+    <input class="field" id="exSearch" placeholder="Search exercises" value="${esc(HV.exSearch || '')}">
+    <div class="hv-exlist">${names.map(n => `<button type="button" data-act="open-ex" data-name="${esc(n)}">${thumbBits({ name: n }).html}<b>${esc(n)}</b></button>`).join('')}</div>`;
+}
+function calendarPaneHTML() {
+  const month = HV.calMonth || today().slice(0, 8) + '01';
+  const d0 = parseISO(month);
+  const first = new Date(d0.getFullYear(), d0.getMonth(), 1);
+  const startPad = (first.getDay() + 6) % 7;
+  const days = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate();
+  let cells = '';
+  for (let i = 0; i < startPad; i++) cells += '<span></span>';
+  for (let d = 1; d <= days; d++) {
+    const date = iso(new Date(d0.getFullYear(), d0.getMonth(), d));
+    const on = !!(S.workouts[date] && loggedWorkout(S.workouts[date]));
+    cells += on ? `<b>${d}</b>` : `<span>${d}</span>`;
+  }
+  return `<button type="button" class="hv-pane-back" data-act="progress-back">‹ Progress</button>
+    <div class="hv-week-h"><button type="button" class="chip" data-act="cal-shift" data-d="-1">‹</button><b>${MONL[d0.getMonth()]} ${d0.getFullYear()}</b><button type="button" class="chip" data-act="cal-shift" data-d="1">›</button></div>
+    <div class="hv-cal">${cells}</div>
+    ${photoCardHTML()}`;
+}
+
 /* ================= Meals view ================= */
 function modeSeg() {
   const i = U.mealsMode === 'shop' ? 1 : 0;
@@ -1157,17 +1516,13 @@ function modeSeg() {
 }
 function weekSwitch(date) {
   const current = weekdayOf(date);
-  return `<div class="week-switch" role="tablist" aria-label="Day of the week">${WEEK_ORDER.map(day =>
-    `<button type="button" class="week-day${day === current ? ' on' : ''}" role="tab" aria-selected="${day === current ? 'true' : 'false'}" data-act="week-day" data-day="${day}">${day.slice(0, 3)}</button>`
-  ).join('')}</div>`;
+  const start = weekMonday(date);
+  return `<div class="hv-days" role="tablist" aria-label="Day of the week">${WEEK_ORDER.map((day, i) => {
+    const d = addDays(start, i);
+    return `<button type="button" class="${day === current ? 'on' : ''}" role="tab" aria-selected="${day === current ? 'true' : 'false'}" data-act="week-day" data-day="${day}"><span>${'MTWTFSS'[i]}</span><i>${parseISO(d).getDate()}</i></button>`;
+  }).join('')}</div>`;
 }
-function mealRow(m, featured) {
-  if (featured) return `<article class="next-meal" data-meal="${m.id}">
-      <p class="g-kicker">Next up</p>
-      <h2>${esc(m.name)}</h2>
-      <p class="next-items">${esc(m.items)}</p>
-      <button type="button" class="pill pill-gold next-ate" data-act="tick">Ate this</button>
-    </article>`;
+function mealRow(m) {
   return `<article class="meal-row${m.done ? ' done' : ''}" data-meal="${m.id}">
       <button type="button" class="check" data-act="tick" aria-label="Tick off ${esc(m.name)}">${I.check}</button>
       <div class="meal-row-copy"><b>${esc(m.name)}</b><span>${esc(m.items)}</span></div>
@@ -1175,15 +1530,14 @@ function mealRow(m, featured) {
 }
 function renderMeals() {
   const date = U.mealsDate, meals = getMeals(date);
-  const nextAt = meals.findIndex(m => !m.done);
-  const rows = meals.map((m, i) => mealRow(m, i === nextAt)).join('');
+  const rows = meals.map(m => mealRow(m)).join('');
   const t = mealTotals(date);
-  $('#view-meals').innerHTML = `${dayswitch('meals', date, true)}
-    ${weekSwitch(date)}
+  const pct = t.n ? t.done / t.n : 0;
+  $('#view-meals').innerHTML = `${weekSwitch(date)}
     ${hintSlot('meals')}
-    <div class="panel sumcard mock-sum${t.n && t.done === t.n ? ' is-complete' : ''}" id="mealSummary"><div class="summary">${mealSummaryInner(date)}</div></div>
-    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}
-    <p class="foot-note" id="planNote">${esc(weekdayOf(date))} · ${t.done} of ${t.n} meals ticked off</p>`;
+    <div class="hv-mealbar" id="mealSummary"><p>${t.done} / ${t.n} meals</p>${peakMeter(pct, 'Meals ticked off')}</div>
+    ${meals.length ? `<div class="meal-day" id="mealList">${rows}</div>` : `<div class="list"><div class="empty"><b>No meals for this day</b></div></div>`}`;
+  paintHvSheet();
 }
 function mealSummaryInner(date) {
   const t = mealTotals(date);
@@ -1197,15 +1551,9 @@ function mealSummaryInner(date) {
 }
 function refreshMealSummary() {
   const box = $('#mealSummary'); if (!box) return;
-  const t = mealTotals(U.mealsDate), pct = t.n ? t.done / t.n : 0, C = 2 * Math.PI * 42;
-  const bar = $('.bar', box);
-  const tmp = document.createElement('div'); tmp.innerHTML = mealSummaryInner(U.mealsDate);
-  box.querySelector('.sum-main').replaceWith(tmp.querySelector('.sum-main'));
-  $('.ring-pct', box).textContent = Math.round(pct * 100) + '%';
-  if (bar) bar.setAttribute('stroke-dashoffset', C * (1 - pct));
-  const ring = $('.ring', box); if (ring) ring.classList.toggle('is-complete', pct >= 1);
-  box.classList.toggle('is-complete', pct >= 1);
-  const note = $('#planNote'); if (note) note.textContent = `${weekdayOf(U.mealsDate)} · ${t.done} of ${t.n} meals ticked off`;
+  const t = mealTotals(U.mealsDate), pct = t.n ? t.done / t.n : 0;
+  const label = $('p', box); if (label) label.textContent = t.done + ' / ' + t.n + ' meals';
+  const meter = $('.peak-meter', box); if (meter) meter.outerHTML = peakMeter(pct, 'Meals ticked off');
 }
 
 /* ================= Shopping ================= */
@@ -1466,9 +1814,10 @@ function parkSavedSession(date, w) {
 }
 function startSession(day) {
   unlockAudio();
+  if (day === 'empty') { startEmptyWorkout(); return; }
   const d = today(), cur = S.workouts[d];
   if (cur && cur.start && !cur.end) {
-    if (cur.day !== day) { toast(`Finish ${DAYNAME[cur.day]} first`); return; }
+    if (cur.day !== day) { toast(`Finish ${DAYNAME[cur.day] || 'Workout'} first`); return; }
     alignLiveWorkout(cur, S.gym.templates);
     if (!cur.guide || !cur.guide.phase || cur.guide.phase === 'done' || cur.guide.phase === 'warmup') cur.guide = { phase: 'work', i: 0, open: true };
     else cur.guide.open = true;
@@ -1522,7 +1871,7 @@ function renderGym() {
     else { $('#view-gym').innerHTML = `${hintSlot('gym')}${renderGymLog(saved.date, saved)}`; return; }
   }
   const w = S.workouts[date];
-  if (w && alignLiveWorkout(w, S.gym && S.gym.templates)) save();
+  if (w && !w.empty && alignLiveWorkout(w, S.gym && S.gym.templates)) save();
   const guiding = date === today() && w && w.guide && w.guide.phase && w.guide.phase !== 'done' && w.guide.open !== false && w.start && !w.end;
   document.body.classList.toggle('guiding', !!guiding);
   let body;
@@ -1535,6 +1884,8 @@ function renderGym() {
   $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
   paintMoveSheet();
   paintRest();
+  paintNavTitle();
+  paintHvSheet();
 }
 function paintMoveSheet() {
   let host = $('#moveHost');
@@ -1571,40 +1922,36 @@ function nextSession(from) {
   return { date: addDays(from, 1), day: 'push' };
 }
 function renderGymLand(w) {
-  const todayDay = cycleDay(today());
   const live = w && w.start && !w.end;
   const card = day => {
-    const meta = SPLIT[day], xs = S.gym.templates[day] || [];
+    const xs = S.gym.templates[day] || [];
     const on = live && w.day === day;
     const done = w && w.end && w.day === day;
     const label = on ? 'Resume' : done ? 'View Summary' : 'Start Routine';
-    return `<article class="gym-card${day === todayDay ? ' is-today' : ''}${on ? ' is-live' : ''}">
-      <div class="gym-kicker">${on ? 'In progress' : day === todayDay ? 'Today' : 'Routine'}</div>
-      <h2>${esc(DAYNAME[day])}</h2>
-      <p class="gym-muscles">${esc(meta.muscles)}</p>
-      <div class="gym-meta"><span>${xs.length} exercises</span><span>About ${dayMinutes(day)} min</span></div>
-      ${planList(day)}
-      <button type="button" class="pill pill-gold gym-start gym-go" data-act="gym-start" data-day="${day}">${label}</button>
+    const preview = xs.map(t => t.name).join(', ');
+    return `<article class="hv-routine">
+      <div class="hv-routine-h"><button type="button" data-act="gym-routine" data-day="${day}" style="color:inherit;text-align:left"><b>${esc(DAYNAME[day])}</b></button>
+        <button type="button" class="hv-more" data-act="gym-routine" data-day="${day}" aria-label="${esc(DAYNAME[day])} details">···</button></div>
+      <button type="button" class="hv-preview" data-act="gym-routine" data-day="${day}" style="width:100%;text-align:left">${esc(preview)}</button>
+      <button type="button" class="hv-start${on ? ' hv-resume' : ''}" data-act="${on || done ? 'gym-start' : 'gym-begin'}" data-day="${day}">${label}</button>
     </article>`;
   };
-  const rest = todayDay === 'rest' ? (() => {
-    const nxt = nextSession(today());
-    return `<article class="gym-card is-today"><div class="gym-kicker">Today</div><h2>Rest day</h2><p class="gym-line">Next session · ${esc(dayLabel(nxt.date))} · ${esc(DAYNAME[nxt.day])}</p></article>`;
-  })() : '';
-  return `<div class="gym-land"><p class="gym-home-kicker">Routines</p>${rest}${['push', 'pull', 'legs'].map(card).join('')}</div>`;
+  const folder = `<button type="button" class="hv-folder" data-act="routines-toggle"><span>${HV.routinesOpen ? '▾' : '▸'} My Routines (3)</span><i></i></button>`;
+  const resume = live ? `<button type="button" class="hv-start hv-resume" data-act="gym-start" data-day="${esc(w.day || 'empty')}" style="margin-bottom:8px">Resume ${esc(DAYNAME[w.day] || 'Workout')}</button>` : '';
+  return `<div class="gym-land">
+    <p class="hv-sec">Quick Start</p>
+    ${resume}
+    <button type="button" class="hv-quick" data-act="gym-empty"><span>+</span> Start Empty Workout</button>
+    <p class="hv-sec">Routines</p>
+    ${folder}
+    ${HV.routinesOpen ? ['push', 'pull', 'legs'].map(card).join('') : ''}
+  </div>`;
 }
 function renderGymHist(date) {
-  const rows = [];
-  Object.keys(S.workouts).forEach(d => { if (d !== date && loggedWorkout(S.workouts[d])) rows.push({ date: d, w: S.workouts[d], act: 'goto-gym', id: d }); });
-  (S.saved || []).forEach(w => { if (w && loggedWorkout(w)) rows.push({ date: w.date, w, act: 'goto-saved', id: w.id }); });
-  rows.sort((a, b) => a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
-  const hist = rows.slice(0, 8);
-  if (!hist.length) return '';
-  const n = rows.length;
-  return `<div class="section-h"><h3>History</h3><span>${n} workouts</span></div>
-    <div class="list">${hist.map(row => { const ws = row.w; const sets = (ws.exercises || []).reduce((a, e) => a + (e.sets || []).filter(loggedSet).length, 0); const attr = row.act === 'goto-saved' ? `data-act="goto-saved" data-id="${esc(row.id)}"` : `data-act="goto-gym" data-date="${esc(row.id)}"`; return `<div class="item"><div class="item-head" ${attr}>
-      <div class="item-main"><div class="item-title">${dayLabel(row.date)}${ws.day && DAYNAME[ws.day] ? ` <span class="faint">· ${DAYNAME[ws.day]}</span>` : ''}</div><div class="item-sub">${esc((ws.exercises || []).filter(loggedEx).map(e => e.name).join(', '))}</div></div>
-      <div class="item-val">${sets} sets${ws.dur ? ' · ' + Math.max(1, Math.round(ws.dur / 60000)) + ' min' : ''}</div>${I.chevR}</div></div>`; }).join('')}</div>`;
+  const live = S.workouts[today()];
+  const rows = workoutFeedRows().filter(r => !(r.date === today() && live && live.start && !live.end && !r.saved)).slice(0, 8);
+  if (!rows.length) return '';
+  return `<p class="hv-sec">Recent Workouts</p>${rows.map(feedCardHTML).join('')}`;
 }
 function renderGymLog(date, w) {
   const rows = (w && w.exercises || []).map(e => `<div class="item"><div class="item-head"><div class="item-main"><div class="item-title">${esc(e.name)}</div><div class="item-sub">${esc(setsSummary(e.sets.filter(loggedSet)))}</div></div></div></div>`).join('');
@@ -1648,43 +1995,31 @@ function liveSetRow(ex, set, index) {
     <input class="field live-kg" data-sf="weight" inputmode="decimal" value="${esc(fieldWeight(fill.weight))}" placeholder="0" aria-label="Weight ${wUnit()}">
     <input class="field live-reps" data-sf="reps" inputmode="numeric" value="${esc(num(fill.reps) || fill.reps || '')}" placeholder="${esc(String(set.target || '0'))}" aria-label="Reps">
     <button type="button" class="set-check live-check${set.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${index + 1} done">${I.check}</button>
-    <button type="button" class="live-del" data-act="del-set" aria-label="Remove set ${index + 1}">${I.x}</button>
-    ${(set.pr && set.pr.length) ? '<span class="pr-chip">PR</span>' : ''}
+    ${(set.pr && set.pr.length) ? '<span class="pr-chip">🏅 PR</span>' : ''}
   </div>`;
 }
 function renderGymGuideSheet(w) {
-  if (!gymGuideEx || !w) return '';
-  const e = (w.exercises || []).find(x => x && x.id === gymGuideEx);
-  if (!e) return '';
-  const c = coachOf(e) || { name: e.name, muscles: 'Your lift', pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
-  return `<div class="live-guide" role="dialog" aria-label="${esc(e.name)} guide">
-    <button type="button" class="live-guide-scrim" data-act="gym-guide-close" aria-label="Close guide"></button>
-    <div class="live-guide-card">
-      <button type="button" class="gym-x" data-act="gym-guide-close" aria-label="Close">${I.x}</button>
-      <p class="g-kicker">${esc(c.muscles || '')}</p>
-      <h2 class="gym-screen-title">${esc(e.name)}</h2>
-      ${exercisePhoto(c.pose, e.name)}
-      ${blockList('How to do it', c.how, 'g-steps')}
-      ${blockList('Form cues', c.cues, 'g-cues')}
-      ${blockList('Avoid', c.mistakes, 'g-bad')}
-      <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
-      <p class="g-credit">Animation: ExerciseDB, 3D male model.</p>
-    </div>
-  </div>`;
+  return '';
 }
 function renderGymLive(w) {
   const stats = liveWorkoutStats(w);
   const unit = wUnit();
+  const pct = stats.planned ? Math.round(stats.doneSets / stats.planned * 100) : 0;
   const cards = (w.exercises || []).filter(e => e && e.kind !== 'warmup' && e.kind !== 'down').map(e => {
     const done = (e.sets || []).filter(s => s && s.done).length;
     const total = (e.sets || []).length;
     const complete = total > 0 && done === total;
+    const restSec = num(e.rest);
+    const restTxt = restSec === 0 ? 'OFF' : restClock(restSec || 180).replace('m ', 'min ').replace(/s$/, 's');
     return `<article class="live-card${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
       <header class="live-card-h">
         ${liveThumb(e)}
-        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · Rest Timer: ${esc(restClock(num(e.rest) || 180))}</p></div>
+        <div class="live-card-copy"><button type="button" class="live-name" data-act="gym-guide" data-ex="${esc(e.id)}">${esc(e.name)}</button><p>${done}/${total} sets</p></div>
+        <button type="button" class="live-menu" data-act="del-ex" aria-label="Remove exercise">⋮</button>
       </header>
-      <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span></span><span></span></div>
+      <input class="live-note" data-nf="note" value="${esc(e.note || '')}" placeholder="Add notes here...">
+      <button type="button" class="live-restrow" data-act="rest-pick" data-ex="${esc(e.id)}">${I.clock}<span>Rest Timer: ${esc(restTxt)}</span></button>
+      <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span>✓</span></div>
       <div class="live-sets">${(e.sets || []).map((s, i) => liveSetRow(e, s, i)).join('')}</div>
       <button type="button" class="live-add" data-act="add-set">+ Add Set</button>
     </article>`;
@@ -1692,25 +2027,33 @@ function renderGymLive(w) {
   return `<div class="live-log">
     <div class="live-head" id="liveHead">
       <div class="live-head-top">
-        <button type="button" class="live-close" data-act="gym-land">Close</button>
+        <button type="button" class="live-close" data-act="gym-land" aria-label="Collapse">⌄</button>
         <p class="live-day">Log Workout</p>
+        <button type="button" class="live-watch" data-act="rest-toggle" aria-label="Rest timer">${I.clock}</button>
         <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
       </div>
+      <div class="live-prog" id="liveProg"><i style="width:${pct}%"></i></div>
       <div class="live-stats">
         <div><span>Duration</span><b data-timer="live">${clock(sessionMs(w))}</b></div>
         <div><span>Volume</span><b id="liveVol">${fmtVol(stats.vol)} ${esc(unit)}</b></div>
-        <div><span>Sets</span><b id="liveSets">${stats.doneSets}/${stats.planned}</b></div>
-      </div>
-      <div class="live-rest" id="liveRest" hidden>
-        <span class="live-rest-fill" id="liveRestFill"></span>
-        <button type="button" class="live-rest-btn" data-rest="sub">−15s</button>
-        <b id="liveRestTime">3:00</b>
-        <button type="button" class="live-rest-btn" data-rest="add">+15s</button>
-        <button type="button" class="live-rest-skip" data-rest="skip">Skip</button>
+        <div><span>Sets</span><b id="liveSets">${stats.doneSets} / ${stats.planned}</b></div>
       </div>
     </div>
-    ${cards}
-    ${renderGymGuideSheet(w)}
+    ${cards || '<p class="td-empty" style="padding:24px 16px">Add an exercise to start logging sets.</p>'}
+    <div class="live-foot">
+      <button type="button" class="live-add-ex" data-act="add-ex-open">+ Add Exercise</button>
+      <div class="live-foot-row">
+        <button type="button" data-act="open-settings">Settings</button>
+        <button type="button" class="danger" data-act="gym-discard">Discard Workout</button>
+      </div>
+    </div>
+    <div class="live-rest" id="liveRest" hidden>
+      <span class="live-rest-fill" id="liveRestFill"></span>
+      <button type="button" class="live-rest-btn" data-rest="sub">−15s</button>
+      <b id="liveRestTime">3:00</b>
+      <button type="button" class="live-rest-btn" data-rest="add">+15s</button>
+      <button type="button" class="live-rest-skip" data-rest="skip">Skip</button>
+    </div>
   </div>`;
 }
 function paintLiveHead() {
@@ -1720,7 +2063,8 @@ function paintLiveHead() {
   const timer = $('[data-timer="live"]');
   if (timer) timer.textContent = clock(sessionMs(w));
   if ($('#liveVol')) $('#liveVol').textContent = fmtVol(stats.vol) + ' ' + wUnit();
-  if ($('#liveSets')) $('#liveSets').textContent = stats.doneSets + '/' + stats.planned;
+  if ($('#liveSets')) $('#liveSets').textContent = stats.doneSets + ' / ' + stats.planned;
+  const prog = $('#liveProg i'); if (prog) prog.style.width = (stats.planned ? Math.round(stats.doneSets / stats.planned * 100) : 0) + '%';
   $$('.live-card').forEach(card => {
     const ex = (w.exercises || []).find(x => x && x.id === card.dataset.ex);
     if (!ex) return;
@@ -1728,7 +2072,7 @@ function paintLiveHead() {
     const total = (ex.sets || []).length;
     card.classList.toggle('is-complete', total > 0 && done === total);
     const line = $('.live-card-copy p', card);
-    if (line) line.textContent = done + '/' + total + ' sets · Rest Timer: ' + restClock(num(ex.rest) || 180);
+    if (line) line.textContent = done + '/' + total + ' sets';
   });
 }
 function renderGymGuide(w) {
@@ -3073,11 +3417,16 @@ function renderProgress() {
       ${bodyFatHistoryHTML(bfRows, false)}
     </div></div></div></div>`;
 
-  $('#view-progress').innerHTML = hintSlot('progress') + checkinCardHTML() + seg + bwCard + bfCard + photoCardHTML() + strCard + measCard + `
-    <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
-      <div class="backup-mini"><button type="button" data-act="export">Export backup</button><button type="button" data-act="import">Restore backup</button></div>
-      ${updateRowHTML('updateStateProgress')}</div>`;
+  const pane = HV.pane === 'measures' ? measuresPaneHTML()
+    : HV.pane === 'statistics' ? statisticsPaneHTML()
+    : HV.pane === 'exercises' ? exercisesPaneHTML()
+    : HV.pane === 'calendar' ? calendarPaneHTML()
+    : progressHomeHTML();
+  $('#view-progress').innerHTML = hintSlot('progress') + pane;
   if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
+  paintNavTitle();
+  paintHvSheet();
+  restartDraw($('#view-progress'));
 }
 
 function render() {
@@ -3088,6 +3437,8 @@ function render() {
   else if (U.tab === 'gym') renderGym();
   else renderProgress();
   if (U.tab !== 'gym') paintMoveSheet();
+  paintNavTitle();
+  if (U.tab !== 'gym' && U.tab !== 'progress' && U.tab !== 'meals') paintHvSheet();
 }
 
 /* ================= Interactions ================= */
@@ -3105,7 +3456,7 @@ function leave(el, fn) {
 }
 function commit(focusSel) { save(); render(); afterRender(focusSel); }
 
-views.addEventListener('click', e => {
+function onViewClick(e) {
   const a = e.target.closest('[data-act]'); if (!a) return;
   const act = a.dataset.act, item = a.closest('.item,.card,[data-ex],[data-meal]');
   const mealId = item && item.dataset.meal, exId = item && item.dataset.ex;
@@ -3164,7 +3515,8 @@ views.addEventListener('click', e => {
         if (!num(s.reps)) s.reps = (ref && num(ref.reps)) || s.target || (tp && num(tp.reps)) || '';
         if (U.gymDate === today() && !w.start) { w.start = Date.now(); delete w.end; delete w.dur; started = true; }
         const left = getWorkout(U.gymDate).exercises.some(x => x.sets.some(y => !y.done));
-        if (left) startRest(num(ex.rest) || 180, ex.name); else stopRest();
+        const restSec = ex.rest == null || ex.rest === '' ? 180 : num(ex.rest);
+        if (left && restSec > 0) startRest(restSec, ex.name); else stopRest();
         grant('set:' + U.gymDate + ':' + s.id, 10);
       } else if (REST && REST.name === ex.name) stopRest();
       save();
@@ -3194,11 +3546,11 @@ views.addEventListener('click', e => {
       const day = a.dataset.day;
       const cur = S.workouts[today()];
       const same = !!(cur && cur.day === day);
-      if (same && cur.start && !cur.end) { startSession(day); break; }
+      if (same && cur.start && !cur.end) { startSession(day === 'empty' ? (cur.day || 'empty') : day); break; }
       if (same && cur.end) { cur.guide = { phase: 'done', i: 0 }; save(); render(); break; }
-      if (cur && cur.start && !cur.end) { toast(`Finish ${DAYNAME[cur.day]} first`); break; }
+      if (cur && cur.start && !cur.end) { toast(`Finish ${DAYNAME[cur.day] || 'Workout'} first`); break; }
       if (cur && cur.end) { gymMove = day; gymPreview = null; render(); break; }
-      gymMove = null; gymPreview = day; render(); window.scrollTo({ top: 0 }); break;
+      gymMove = null; startSession(day); break;
     }
     case 'gym-move-yes': {
       const day = a.dataset.day || gymMove;
@@ -3211,8 +3563,9 @@ views.addEventListener('click', e => {
     case 'gym-move-cancel': gymMove = null; gymPreview = null; render(); break;
     case 'goto-saved': gymSaved = a.dataset.id; gymMove = null; render(); window.scrollTo({ top: 0 }); break;
     case 'gym-begin': {
-      const day = a.dataset.day || gymPreview;
+      const day = a.dataset.day || gymPreview || HV.routine;
       const cur = S.workouts[today()];
+      HV.routine = null;
       if (cur && cur.end && cur.day !== day) { gymMove = day; if (!gymPreview) gymPreview = day; render(); break; }
       gymPreview = null; gymMove = null; startSession(day); break;
     }
@@ -3292,11 +3645,58 @@ views.addEventListener('click', e => {
       if (n && !confirm(`Remove ${t} and its ${n} entr${n === 1 ? 'y' : 'ies'}?`)) break;
       S.measure.types = S.measure.types.filter(x => x !== t); S.measure.entries = S.measure.entries.filter(x => x.type !== t); U.measType = null; commit(); break;
     }
-    case 'switch-person': askSwitch(); break;
+    case 'switch-person': closeHv(); askSwitch(); break;
     case 'export': exportData(); break;
     case 'import': importData(); break;
+    case 'gym-empty': startEmptyWorkout(); break;
+    case 'gym-routine': HV.routine = a.dataset.day; paintHvSheet(); break;
+    case 'routines-toggle': HV.routinesOpen = !HV.routinesOpen; render(); break;
+    case 'feed-more': HV.feedMore[a.dataset.id] = true; render(); break;
+    case 'hv-close': closeHv(); break;
+    case 'open-settings': HV.settings = true; paintHvSheet(); break;
+    case 'gym-discard': HV.discard = true; paintHvSheet(); break;
+    case 'gym-discard-yes': discardLiveWorkout(); break;
+    case 'add-ex-open': HV.addEx = true; paintHvSheet(); break;
+    case 'add-ex-pick': {
+      const name = a.dataset.name; if (!name) break;
+      const ex = addExercise(U.gymDate, name);
+      if (ex && !ex.sets.length) { const lt = lastTime(ex.name, U.gymDate), tp = tplFor(ex.name); const n = tp ? Math.max(1, num(tp.sets)) : 1; for (let i = 0; i < n; i++) ex.sets.push({ id: uid(), reps: lt ? num(lt.sets[0].reps) : tp ? num(tp.reps) : '', weight: '', done: false }); }
+      HV.addEx = false; commit(); break;
+    }
+    case 'rest-pick': HV.restPick = a.dataset.ex || exId; paintHvSheet(); break;
+    case 'rest-set': {
+      const w = S.workouts[today()];
+      const ex = w && (w.exercises || []).find(x => x.id === HV.restPick);
+      if (ex) ex.rest = num(a.dataset.s);
+      HV.restPick = null; save(); render(); break;
+    }
+    case 'rest-toggle': {
+      if (REST) stopRest();
+      else startRest(180, 'Rest');
+      break;
+    }
+    case 'ex-tab': HV.exTab = a.dataset.t; paintHvSheet(); break;
+    case 'ex-metric': HV.exMetric = a.dataset.m; paintHvSheet(); break;
+    case 'open-ex': HV.exName = a.dataset.name; HV.exTab = 'summary'; paintHvSheet(); break;
+    case 'week-metric': HV.weekMetric = a.dataset.m; renderProgress(); break;
+    case 'week-range': HV.weekRange = HV.weekRange === '3M' ? '1M' : HV.weekRange === '1M' ? 'ALL' : '3M'; renderProgress(); break;
+    case 'progress-pane': HV.pane = a.dataset.p; renderProgress(); window.scrollTo({ top: 0 }); break;
+    case 'progress-back': HV.pane = null; renderProgress(); window.scrollTo({ top: 0 }); break;
+    case 'meas-kind': HV.measKind = a.dataset.k; renderProgress(); break;
+    case 'meas-range': HV.measRange = a.dataset.r; renderProgress(); break;
+    case 'log-weight': HV.logSheet = 'bw'; paintHvSheet(); break;
+    case 'log-bf': HV.logSheet = 'bf'; paintHvSheet(); break;
+    case 'cal-shift': {
+      const base = parseISO(HV.calMonth || today().slice(0, 8) + '01');
+      base.setMonth(base.getMonth() + (+a.dataset.d || 0));
+      HV.calMonth = iso(new Date(base.getFullYear(), base.getMonth(), 1));
+      renderProgress(); break;
+    }
   }
-});
+}
+views.addEventListener('click', onViewClick);
+if ($('#hvSheet')) $('#hvSheet').addEventListener('click', onViewClick);
+if ($('#navSettings')) $('#navSettings').addEventListener('click', () => { HV.settings = true; paintHvSheet(); });
 
 views.addEventListener('input', e => {
   const t = e.target;
@@ -3310,6 +3710,12 @@ views.addEventListener('input', e => {
     save();
     if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
     refreshExerciseHead(item, ex); paintLiveHead();
+  } else if (t.dataset.nf === 'note') {
+    const item = t.closest('[data-ex]'), ex = item && getWorkout(U.gymDate).exercises.find(x => x.id === item.dataset.ex);
+    if (ex) { ex.note = t.value; save(); }
+  } else if (t.id === 'exSearch') {
+    HV.exSearch = t.value; renderProgress();
+    const again = $('#exSearch'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
   } else if (t.dataset.tf && U.tplEdit) {
     const tp = S.gym.templates[U.tplEdit].find(x => x.id === t.closest('[data-tpl]').dataset.tpl), f = t.dataset.tf;
     tp[f] = f === 'name' ? t.value : num(t.value); save();
@@ -3353,6 +3759,28 @@ views.addEventListener('submit', e => {
     const t = titleCase(String(fd.get('t') || '')); if (!t) return; ensureMeasType(t); U.measType = t; commit();
   } else if (kind === 'shop-add') {
     const v = String(fd.get('v') || '').trim(); if (!v) return; const r = addShopItem(v); U.open.add('shop-extras'); commit('[data-form="shop-add"] .field'); toast(r);
+  }
+});
+if ($('#hvSheet')) $('#hvSheet').addEventListener('submit', e => {
+  const f = e.target.closest('[data-form]'); if (!f) return; e.preventDefault();
+  const kind = f.dataset.form, fd = new FormData(f);
+  if (kind === 'add-ex') {
+    const name = String(fd.get('ex') || '').trim(); if (!name) return;
+    const ex = addExercise(U.gymDate, name); if (!ex.sets.length) { const lt = lastTime(ex.name, U.gymDate), tp = tplFor(ex.name); const n = tp ? Math.max(1, num(tp.sets)) : 1; for (let i = 0; i < n; i++) ex.sets.push({ id: uid(), reps: lt ? num(lt.sets[0].reps) : tp ? num(tp.reps) : '', weight: '', done: false }); }
+    HV.addEx = false; commit();
+  } else if (kind === 'bw') {
+    const raw = String(fd.get('v') || ''); if (!(num(raw) > 0)) return;
+    const todayBw = (S.bodyweight || []).find(x => x.date === today());
+    const stored = readBody(raw, todayBw && todayBw.value);
+    if (!(stored > 0)) return;
+    logBodyweight(stored); HV.logSheet = null; commit(); toast('Logged bodyweight');
+  } else if (kind === 'bodyfat') {
+    const bf = cleanBodyFat(fd.get('bf'));
+    if (bf == null) { toast('Enter a body fat % above 0 and below 70', { err: true }); return; }
+    S.bodyFat = bodyFatReadings(S.bodyFat);
+    const hit = S.bodyFat.find(r => r.date === today());
+    if (hit) hit.bf = bf; else S.bodyFat.push({ id: uid(), date: today(), bf });
+    HV.logSheet = null; commit(); toast('Saved body fat');
   }
 });
 
@@ -3440,8 +3868,9 @@ function paintRest() {
     }
   }
   if (!restBar) return;
-  document.body.classList.toggle('resting', !!REST && !liveOn);
-  if (!REST || liveOn) { restBar.classList.remove('show', 'ending'); return; }
+  const showDock = !!REST && !liveOn && U.tab === 'gym';
+  document.body.classList.toggle('resting', showDock);
+  if (!showDock) { restBar.classList.remove('show', 'ending'); return; }
   $('#restTime').textContent = clock(left + 999);
   $('#restName').textContent = REST.name || '';
   $('#restFill').style.transform = `scaleX(${Math.min(1, left / (REST.total * 1000))})`;
@@ -3553,8 +3982,8 @@ window.addEventListener('scroll', () => $('.topbar').classList.toggle('scrolled'
 function applyTheme(t, animate) {
   const html = document.documentElement;
   if (animate && !reduceMotion()) { html.classList.add('theme-fade'); getComputedStyle(html).getPropertyValue('--bg'); }
-  html.setAttribute('data-theme', t);
-  const mt = $('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', t === 'light' ? '#ffffff' : '#000000');
+  html.setAttribute('data-theme', 'dark');
+  const mt = $('meta[name="theme-color"]'); if (mt) mt.setAttribute('content', '#000000');
   if (animate) { clearTimeout(applyTheme._t); applyTheme._t = setTimeout(() => html.classList.remove('theme-fade'), 340); }
 }
 $('#themeBtn').addEventListener('click', () => {
@@ -4433,7 +4862,8 @@ function trainerMealTicks(data, date) {
 }
 function trainerMealPlanHTML(data) {
   if (!TV.mealDay) TV.mealDay = weekdayOf(today());
-  const pills = WEEK_ORDER.map(day => `<button type="button" class="td-pill${day === TV.mealDay ? ' on' : ''}" data-td-meal="${day}">${day.slice(0, 3)}</button>`).join('');
+  const startDay = weekMonday(today());
+  const pills = WEEK_ORDER.map((day, i) => `<button type="button" class="${day === TV.mealDay ? 'on' : ''}" data-td-meal="${day}"><span>${'MTWTFSS'[i]}</span><i>${parseISO(addDays(startDay, i)).getDate()}</i></button>`).join('');
   const meals = (WEEK_PLAN[TV.mealDay] || []).map(m => `<article class="td-block"><h3>${esc(m.name)}</h3><p class="td-meal-items">${esc(m.items)}</p></article>`).join('');
   const todayTicks = trainerMealTicks(data, today());
   const todayDone = todayTicks.filter(m => m.done).length;
@@ -4446,7 +4876,7 @@ function trainerMealPlanHTML(data) {
     weekRows.push(`<li><b>${esc(shortDate(date))}</b> ${ticks.filter(m => m.done).length} of ${ticks.length} ticked</li>`);
   }
   return `<section class="td-sec" id="tdMeals"><h2>Meals</h2>
-    <div class="td-pills">${pills}</div>
+    <div class="hv-days">${pills}</div>
     ${meals}
     <h3 class="td-sub">Ticked today</h3>
     <p class="td-line">${todayDone} of ${todayTicks.length} ticked</p>
@@ -4524,7 +4954,14 @@ function trainerConsistencyHTML(data) {
   const start = weekMonday(today());
   const slice = weekSlice(data, start);
   const summary = summarizeAthlete(data);
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(start, i);
+    const w = data && data.workouts && data.workouts[date];
+    days.push({ date, on: !!(w && ((w.exercises || []).some(ex => (ex.sets || []).some(s => s && (s.done || num(s.weight) > 0))) || w.end)), label: 'MTWTFSS'[i] });
+  }
   return `<section class="td-sec"><h2>This week</h2>
+    <div class="hv-days">${days.map(d => `<button type="button" class="${d.on ? 'on' : ''}"><span>${d.label}</span><i>${parseISO(d.date).getDate()}</i></button>`).join('')}</div>
     <p class="td-line">${slice.workouts} workout${slice.workouts === 1 ? '' : 's'}</p>
     <p class="td-line">${slice.mealsPct == null ? 'No meals ticked this week' : slice.mealsPct + '% meals ticked'}</p>
     <p class="td-line">${summary.streak ? summary.streak + ' day streak' : 'No streak yet'}</p>
@@ -4713,6 +5150,7 @@ function openTrainerDetail(id) {
   paintTrainerPhotos(TRAINER_WHO);
 }
 function renderTrainer() {
+  closeHv();
   closeTrainerDetail();
   const panel = $('#trainer'); if (!panel) return;
   document.body.classList.add('is-trainer');
@@ -5007,7 +5445,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v71';
+const APP_BUILD = 'peakfit-v72';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
