@@ -424,8 +424,17 @@ function persistStore() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(STORE)); }
   catch (e) { toast('Could not save — storage is full or blocked', { err: true }); }
 }
+const PRE_V70_BACKUP = 'peakfit.backup.pre-v70';
+function keepPreV70Backup(raw) {
+  if (!raw) return;
+  try {
+    if (localStorage.getItem(PRE_V70_BACKUP) != null) return;
+    localStorage.setItem(PRE_V70_BACKUP, raw);
+  } catch (_) {}
+}
 function bootProfiles() {
   const raw = localStorage.getItem(STORE_KEY);
+  keepPreV70Backup(raw);
   if (raw) {
     try { STORE = JSON.parse(raw); } catch (_) { STORE = null; }
   }
@@ -650,6 +659,7 @@ function fitArmScheme(ex, sets, reps, rest) {
     while (next.length < sets) next.push({ id: uid(), reps: '', weight: '', done: false, target: reps });
   }
   next.forEach(s => { if (num(s.target) !== reps) { s.target = reps; changed = true; } });
+  old.forEach(s => { if (s && !next.includes(s)) next.push(s); });
   if (next.length !== old.length || next.some((s, i) => s !== old[i])) { ex.sets = next; changed = true; }
   return changed;
 }
@@ -1433,7 +1443,7 @@ function guideAt(w) {
   if (idx < 0) idx = 0;
   return { order, idx };
 }
-let gymPreview = null, gymMove = null, gymSaved = null;
+let gymPreview = null, gymMove = null, gymSaved = null, gymGuideEx = null;
 function parkSavedSession(date, w) {
   if (!w || !w.end) return;
   if (!Array.isArray(S.saved)) S.saved = [];
@@ -1488,6 +1498,7 @@ function finishSession() {
   w.dur = sessionMs(w); w.end = Date.now(); delete w.tick;
   stampPrs(today());
   w.guide = { phase: 'done', i: 0 };
+  gymGuideEx = null;
   grant('workout:' + today(), 100);
   stopRest(); save(); render(); window.scrollTo({ top: 0 });
 }
@@ -1507,12 +1518,13 @@ function renderGym() {
   let body;
   if (date !== today()) body = renderGymLog(date, w);
   else if (w && w.guide && w.guide.phase === 'done') body = renderGymSummary(w);
-  else if (guiding) body = renderGymGuide(w);
+  else if (guiding) body = renderGymLive(w);
   else if (gymPreview && !(w && w.start && !w.end)) body = renderGymPreview(gymPreview);
   else body = renderGymLand(w);
   const hist = date === today() && !guiding && !gymPreview && !(w && w.guide && w.guide.phase === 'done') ? renderGymHist(date) : '';
   $('#view-gym').innerHTML = `${hintSlot('gym')}${body}${hist}`;
   paintMoveSheet();
+  paintRest();
 }
 function paintMoveSheet() {
   let host = $('#moveHost');
@@ -1606,32 +1618,123 @@ function renderGymLog(date, w) {
 function blockList(title, items, cls) {
   return `<section class="g-block"><h3>${title}</h3><ol class="${cls}">${items.map(t => `<li>${esc(t)}</li>`).join('')}</ol></section>`;
 }
+function liveWorkoutStats(w) {
+  const exercises = (w && w.exercises) || [];
+  const doneSets = exercises.reduce((a, e) => a + ((e && e.sets) || []).filter(s => s && s.done).length, 0);
+  const planned = exercises.reduce((a, e) => a + ((e && e.sets) || []).length, 0);
+  const vol = exercises.reduce((a, e) => a + volume(((e && e.sets) || []).filter(s => s && s.done)), 0);
+  return { doneSets, planned, vol };
+}
+function livePrefill(ex, index, set) {
+  const prev = lastSession(ex.name, today());
+  const ref = prev && prev.sets && prev.sets[index];
+  const weight = num(set.weight) > 0 ? set.weight : (ref && num(ref.weight) > 0 ? ref.weight : '');
+  const reps = num(set.reps) > 0 ? set.reps : (ref && num(ref.reps) > 0 ? ref.reps : (set.target || ''));
+  return { weight, reps };
+}
+function liveThumb(ex) {
+  const c = coachOf(ex);
+  const key = (c && c.pose) || ex.key || '';
+  if (!EX_PHOTOS.has(key)) return `<button type="button" class="live-thumb live-thumb-fallback" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="Exercise guide">${I.info}</button>`;
+  return `<button type="button" class="live-thumb" data-act="gym-guide" data-ex="${esc(ex.id)}" aria-label="${esc(ex.name)} guide">
+    <img class="ex-move" src="assets/exercises/${key}.webp" alt="" width="44" height="44" loading="lazy">
+    <img class="ex-still" src="assets/exercises/${key}-still.webp" alt="" width="44" height="44" loading="lazy">
+  </button>`;
+}
+function liveSetRow(ex, set, index) {
+  const fill = livePrefill(ex, index, set);
+  const prev = prevLabel(ex.name, today(), index);
+  return `<div class="live-set${set.done ? ' is-done' : ''}" data-set="${esc(set.id)}">
+    <span class="live-n">${index + 1}</span>
+    <button type="button" class="live-prev" data-act="use-prev">${esc(prev)}</button>
+    <input class="field live-kg" data-sf="weight" inputmode="decimal" value="${esc(fieldWeight(fill.weight))}" placeholder="0" aria-label="Weight ${wUnit()}">
+    <input class="field live-reps" data-sf="reps" inputmode="numeric" value="${esc(num(fill.reps) || fill.reps || '')}" placeholder="${esc(String(set.target || '0'))}" aria-label="Reps">
+    <button type="button" class="set-check live-check${set.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${index + 1} done">${I.check}</button>
+    <button type="button" class="live-del" data-act="del-set" aria-label="Remove set ${index + 1}">${I.x}</button>
+    ${(set.pr && set.pr.length) ? '<span class="pr-chip">PR</span>' : ''}
+  </div>`;
+}
+function renderGymGuideSheet(w) {
+  if (!gymGuideEx || !w) return '';
+  const e = (w.exercises || []).find(x => x && x.id === gymGuideEx);
+  if (!e) return '';
+  const c = coachOf(e) || { name: e.name, muscles: 'Your lift', pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
+  return `<div class="live-guide" role="dialog" aria-label="${esc(e.name)} guide">
+    <button type="button" class="live-guide-scrim" data-act="gym-guide-close" aria-label="Close guide"></button>
+    <div class="live-guide-card">
+      <button type="button" class="gym-x" data-act="gym-guide-close" aria-label="Close">${I.x}</button>
+      <p class="g-kicker">${esc(c.muscles || '')}</p>
+      <h2 class="gym-screen-title">${esc(e.name)}</h2>
+      ${exercisePhoto(c.pose, e.name)}
+      ${blockList('How to do it', c.how, 'g-steps')}
+      ${blockList('Form cues', c.cues, 'g-cues')}
+      ${blockList('Avoid', c.mistakes, 'g-bad')}
+      <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
+      <p class="g-credit">Animation: ExerciseDB, 3D male model.</p>
+    </div>
+  </div>`;
+}
+function renderGymLive(w) {
+  const stats = liveWorkoutStats(w);
+  const unit = wUnit();
+  const cards = (w.exercises || []).filter(e => e && e.kind !== 'warmup' && e.kind !== 'down').map(e => {
+    const done = (e.sets || []).filter(s => s && s.done).length;
+    const total = (e.sets || []).length;
+    const complete = total > 0 && done === total;
+    return `<article class="live-card${complete ? ' is-complete' : ''}" data-ex="${esc(e.id)}">
+      <header class="live-card-h">
+        ${liveThumb(e)}
+        <div class="live-card-copy"><h2>${esc(e.name)}</h2><p>${done}/${total} sets · ${esc(restLabel(num(e.rest) || 180))}</p></div>
+      </header>
+      <div class="live-cols"><span>Set</span><span>Previous</span><span>${esc(unit)}</span><span>Reps</span><span></span><span></span></div>
+      <div class="live-sets">${(e.sets || []).map((s, i) => liveSetRow(e, s, i)).join('')}</div>
+      <button type="button" class="live-add" data-act="add-set">+ Add Set</button>
+    </article>`;
+  }).join('');
+  return `<div class="live-log">
+    <div class="live-head" id="liveHead">
+      <div class="live-head-top">
+        <button type="button" class="live-close" data-act="gym-land">Close</button>
+        <p class="live-day">${esc(DAYNAME[w.day] || 'Workout')}</p>
+        <button type="button" class="live-finish" data-act="gym-finish">Finish</button>
+      </div>
+      <div class="live-stats">
+        <div><span>Duration</span><b data-timer="live">${clock(sessionMs(w))}</b></div>
+        <div><span>Volume</span><b id="liveVol">${fmtVol(stats.vol)} ${esc(unit)}</b></div>
+        <div><span>Sets</span><b id="liveSets">${stats.doneSets}/${stats.planned}</b></div>
+      </div>
+      <div class="live-rest" id="liveRest" hidden>
+        <span class="live-rest-fill" id="liveRestFill"></span>
+        <button type="button" class="live-rest-btn" data-rest="sub">−15s</button>
+        <b id="liveRestTime">3:00</b>
+        <button type="button" class="live-rest-btn" data-rest="add">+15s</button>
+        <button type="button" class="live-rest-skip" data-rest="skip">Skip</button>
+      </div>
+    </div>
+    ${cards}
+    ${renderGymGuideSheet(w)}
+  </div>`;
+}
+function paintLiveHead() {
+  const w = S.workouts[today()];
+  if (!w || !$('#liveHead')) return;
+  const stats = liveWorkoutStats(w);
+  const timer = $('[data-timer="live"]');
+  if (timer) timer.textContent = clock(sessionMs(w));
+  if ($('#liveVol')) $('#liveVol').textContent = fmtVol(stats.vol) + ' ' + wUnit();
+  if ($('#liveSets')) $('#liveSets').textContent = stats.doneSets + '/' + stats.planned;
+  $$('.live-card').forEach(card => {
+    const ex = (w.exercises || []).find(x => x && x.id === card.dataset.ex);
+    if (!ex) return;
+    const done = (ex.sets || []).filter(s => s && s.done).length;
+    const total = (ex.sets || []).length;
+    card.classList.toggle('is-complete', total > 0 && done === total);
+    const line = $('.live-card-copy p', card);
+    if (line) line.textContent = done + '/' + total + ' sets · ' + restLabel(num(ex.rest) || 180);
+  });
+}
 function renderGymGuide(w) {
-  const { order, idx } = guideAt(w);
-  const step = order[idx], pct = Math.round((idx / Math.max(1, order.length - 1)) * 100);
-  const bar = `<div class="g-top"><button class="pill g-close" data-act="gym-land">Close</button><div class="g-count">${idx + 1} of ${order.length}</div></div>
-    ${peakMeter(pct / 100, 'Workout progress')}`;
-  const nav = `<div class="g-nav"><button class="pill" data-act="gym-prev"${idx === 0 ? ' disabled' : ''}>Previous</button><button class="pill pill-gold" data-act="gym-next">${idx === order.length - 1 ? 'Finish' : 'Next'}</button></div>`;
-  const e = w.exercises[step.i], c = coachOf(e) || { name: e.name, muscles: 'Your lift', repText: (e.sets[0] && e.sets[0].target) || '', rest: e.rest, pose: 'stand', how: ['Set up so you can repeat the same position every rep.', 'Move through a range you can control.', 'Breathe out on the effort and in as the weight comes back.'], cues: ['Same setup every set.', 'Control the lowering.'], mistakes: ['Bouncing the weight.', 'Holding one breath for the whole set.'], easier: 'Use less weight.', harder: 'Slow the lowering to three seconds.' };
-  const repsTxt = (e.sets[0] && e.sets[0].target) || c.repText || '';
-  const pres = repsTxt ? `${e.sets.length} × ${repsTxt}` : `${e.sets.length} sets`;
-  const sets = `<div class="sets guide-sets" data-ex="${e.id}">${e.sets.map((s, i) => `<div class="set${s.done ? ' is-done' : ''}" data-set="${s.id}"><button class="set-check${s.done ? ' on' : ''}" data-act="set-done" aria-label="Set ${i + 1} done"><span>${i + 1}</span>${I.check}</button>
-    <input class="field" data-sf="reps" inputmode="numeric" value="${num(s.reps) || ''}" placeholder="${s.target || 'reps'}" aria-label="Reps">
-    <span class="x">×</span>
-    <div class="unit-wrap"><input class="field" data-sf="weight" inputmode="decimal" value="${fieldWeight(s.weight)}" placeholder="0" aria-label="Weight"><span>${wUnit()}</span></div>
-    <button type="button" class="prev-set" data-act="use-prev">Previous: ${esc(prevLabel(e.name, today(), i))}</button>
-    ${(s.pr && s.pr.length) ? '<span class="pr-chip">PR</span>' : ''}</div>`).join('')}</div>`;
-  return `${bar}<p class="g-kicker">${DAYNAME[w.day]} · ${step.i + 1} of ${w.exercises.length}</p><h2 class="gym-screen-title">${esc(e.name)}</h2>
-    <p class="g-muscles">${esc(c.muscles)}</p>
-    <div class="g-pres"><b>${esc(pres)}</b><span>${esc(restLabel(num(e.rest) || c.rest || 90))}</span></div>
-    <p class="g-last">${esc(lastLine(e.name, today()))}</p>
-    ${exercisePhoto(c.pose, e.name)}
-    ${blockList('How to do it', c.how, 'g-steps')}
-    ${blockList('Form cues', c.cues, 'g-cues')}
-    ${blockList('Avoid', c.mistakes, 'g-bad')}
-    <section class="g-block g-swap"><h3>Easier / harder</h3><p><b>Easier.</b> ${esc(c.easier)}</p><p><b>Harder.</b> ${esc(c.harder)}</p></section>
-    <section class="g-block"><h3>Log the sets</h3><p class="g-lead">Tick a set and the rest timer starts. Weight and reps are saved for next time.</p>${sets}</section>
-    <p class="g-credit">Animation: ExerciseDB, 3D male model.</p>${nav}`;
+  return renderGymLive(w);
 }
 function renderGymPreview(day) {
   const meta = SPLIT[day];
@@ -1672,7 +1775,7 @@ function renderGymSummary(w) {
   const prBlock = prs ? `<section class="g-block"><h3>PRs</h3><ul class="pr-list">${prs}</ul></section>` : '';
   return `<p class="g-kicker">Finished · ${DAYNAME[w.day] || ''}</p><h2 class="gym-screen-title">Session saved</h2>
     ${prBlock}
-    <div class="panel stats"><div class="stat"><div class="stat-v">${mins}</div><div class="stat-l">Minutes</div></div>
+    <div class="panel stats live-summary"><div class="stat"><div class="stat-v">${mins}</div><div class="stat-l">Minutes</div></div>
       <div class="stat"><div class="stat-v">${sets}<span class="stat-of">/${planned}</span></div><div class="stat-l">Sets</div></div>
       <div class="stat"><div class="stat-v">${fmtVol(vol)}</div><div class="stat-l">Volume ${wUnit()}</div></div></div>
     <div class="list">${rows}</div>
@@ -2927,8 +3030,8 @@ function renderProgress() {
     </div></div></div></div>`;
 
   $('#view-progress').innerHTML = hintSlot('progress') + checkinCardHTML() + seg + bwCard + bfCard + photoCardHTML() + strCard + measCard + `
-    <div class="backup"><button class="pill pill-sm pill-ghost" data-act="export">Back up data</button><button class="pill pill-sm pill-ghost" data-act="import">Restore backup</button></div>
     <div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
+      <div class="backup-mini"><button type="button" data-act="export">Export backup</button><button type="button" data-act="import">Restore backup</button></div>
       ${updateRowHTML('updateStateProgress')}</div>`;
   if (ACTIVE && !isTrainer() && (!PHOTO_CACHE.ready || PHOTO_CACHE.profile !== ACTIVE)) refreshPhotos();
 }
@@ -3008,11 +3111,11 @@ views.addEventListener('click', e => {
     }
     case 'set-done': {
       unlockAudio();
-      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set'), s = ex.sets.find(x => x.id === row.dataset.set);
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set, .live-set'), s = ex.sets.find(x => x.id === row.dataset.set);
       s.done = !s.done;
       const w = ensureWorkout(U.gymDate); let started = false;
       if (s.done) {
-        const i = ex.sets.indexOf(s), lt = lastTime(ex.name, U.gymDate), ref = lt && (lt.sets[i] || lt.sets[lt.sets.length - 1]), tp = tplFor(ex.name);
+        const i = ex.sets.indexOf(s), lt = lastSession(ex.name, U.gymDate), ref = lt && lt.sets && lt.sets[i], tp = tplFor(ex.name);
         if (!num(s.weight) && ref && num(ref.weight)) s.weight = num(ref.weight);
         if (!num(s.reps)) s.reps = (ref && num(ref.reps)) || s.target || (tp && num(tp.reps)) || '';
         if (U.gymDate === today() && !w.start) { w.start = Date.now(); delete w.end; delete w.dur; started = true; }
@@ -3024,13 +3127,14 @@ views.addEventListener('click', e => {
       stampPrs(U.gymDate);
       if (started) { render(); toast('Workout started, timer running'); break; }
       a.classList.toggle('on', s.done); row.classList.toggle('is-done', s.done);
+      row.classList.remove('sweep'); if (s.done && !reduceMotion()) { void row.offsetWidth; row.classList.add('sweep'); }
       if (s.done) { a.classList.remove('pop'); void a.offsetWidth; a.classList.add('pop'); }
       $('[data-sf="reps"]', row).value = num(s.reps) || ''; $('[data-sf="weight"]', row).value = fieldWeight(s.weight);
       paintPrChip(row, s.pr);
-      refreshExerciseHead(item, ex); break;
+      refreshExerciseHead(item, ex); paintLiveHead(); paintRest(); break;
     }
     case 'use-prev': {
-      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set'), s = ex && ex.sets.find(x => x.id === row.dataset.set);
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set, .live-set'), s = ex && ex.sets.find(x => x.id === row.dataset.set);
       if (!s) break;
       const ref = lastSession(ex.name, U.gymDate);
       const prev = ref && ref.sets[ex.sets.indexOf(s)];
@@ -3078,8 +3182,10 @@ views.addEventListener('click', e => {
       else shiftGuide(1); break;
     }
     case 'gym-prev': shiftGuide(-1); break;
-    case 'gym-finish': finishSession(); break;
-    case 'gym-land': closeGym(); break;
+    case 'gym-finish': gymGuideEx = null; finishSession(); break;
+    case 'gym-land': gymGuideEx = null; closeGym(); break;
+    case 'gym-guide': gymGuideEx = a.dataset.ex || exId; render(); break;
+    case 'gym-guide-close': gymGuideEx = null; render(); break;
     case 'gym-today': gymSaved = null; gymMove = null; U.gymDate = today(); render(); window.scrollTo({ top: 0 }); break;
     case 'session-start': {
       unlockAudio();
@@ -3121,7 +3227,8 @@ views.addEventListener('click', e => {
       const row = $(`[data-set="${s.id}"]`); if (row) { row.classList.add('enter'); } break;
     }
     case 'del-set': {
-      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set');
+      const ex = getWorkout(U.gymDate).exercises.find(x => x.id === exId), row = a.closest('.set, .live-set');
+      if (!ex || !row || ex.sets.length < 2) break;
       leave(row, () => { ex.sets = ex.sets.filter(s => s.id !== row.dataset.set); commit(); }); break;
     }
     case 'del-ex': leave(item, () => { const w = ensureWorkout(U.gymDate); w.exercises = w.exercises.filter(x => x.id !== exId); pruneWorkout(U.gymDate); commit(); }); break;
@@ -3158,7 +3265,7 @@ views.addEventListener('input', e => {
     s[t.dataset.sf] = t.dataset.sf === 'weight' ? readPlate(t.value, s.weight) : num(t.value);
     save();
     if (s.done) { stampPrs(U.gymDate); paintPrChip(row, s.pr); }
-    refreshExerciseHead(item, ex);
+    refreshExerciseHead(item, ex); paintLiveHead();
   } else if (t.dataset.tf && U.tplEdit) {
     const tp = S.gym.templates[U.tplEdit].find(x => x.id === t.closest('[data-tpl]').dataset.tpl), f = t.dataset.tf;
     tp[f] = f === 'name' ? t.value : num(t.value); save();
@@ -3276,15 +3383,37 @@ function startRest(sec, name) {
 }
 function stopRest() { REST = null; localStorage.removeItem(RKEY); paintRest(); }
 function paintRest() {
+  const left = REST ? Math.max(0, REST.end - Date.now()) : 0;
+  const live = $('#liveRest');
+  const liveOn = !!(REST && live);
+  if (live) {
+    live.hidden = !REST;
+    live.classList.toggle('show', !!REST);
+    live.classList.toggle('ending', !!REST && left < 5500);
+    if (REST) {
+      if ($('#liveRestTime')) $('#liveRestTime').textContent = clock(left + 999);
+      if ($('#liveRestFill')) $('#liveRestFill').style.transform = `scaleX(${Math.min(1, left / Math.max(1, REST.total * 1000))})`;
+    }
+  }
   if (!restBar) return;
-  document.body.classList.toggle('resting', !!REST);
-  if (!REST) { restBar.classList.remove('show', 'ending'); return; }
-  const left = Math.max(0, REST.end - Date.now());
+  document.body.classList.toggle('resting', !!REST && !liveOn);
+  if (!REST || liveOn) { restBar.classList.remove('show', 'ending'); return; }
   $('#restTime').textContent = clock(left + 999);
   $('#restName').textContent = REST.name || '';
   $('#restFill').style.transform = `scaleX(${Math.min(1, left / (REST.total * 1000))})`;
   restBar.classList.toggle('ending', left < 5500);
   restBar.classList.add('show');
+}
+function onRestAction(kind) {
+  if (!REST) return;
+  if (kind === 'add') { REST.end += 15000; REST.total += 15; localStorage.setItem(RKEY, JSON.stringify(REST)); paintRest(); return; }
+  if (kind === 'sub') {
+    REST.end -= 15000;
+    REST.total = Math.max(15, REST.total - 15);
+    if (REST.end <= Date.now()) { stopRest(); return; }
+    localStorage.setItem(RKEY, JSON.stringify(REST)); paintRest(); return;
+  }
+  stopRest();
 }
 let AC = null;
 function unlockAudio() { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (_) {} }
@@ -3302,30 +3431,62 @@ function restDone() {
 }
 if (restBar) restBar.addEventListener('click', e => {
   const b = e.target.closest('[data-rest]'); if (!b || !REST) return;
-  if (b.dataset.rest === 'add') { REST.end += 30000; REST.total += 30; localStorage.setItem(RKEY, JSON.stringify(REST)); paintRest(); } else stopRest();
+  onRestAction(b.dataset.rest);
+});
+views.addEventListener('click', e => {
+  const b = e.target.closest('[data-rest]'); if (!b || !REST) return;
+  onRestAction(b.dataset.rest);
 });
 
 /* One clock drives the session timer, rest countdown and hint rotation */
 let hintAt = Date.now();
 function tick() {
   $$('[data-timer="session"]').forEach(el => { const w = S.workouts[el.dataset.date]; if (w && w.start && !w.end) el.textContent = clock(Date.now() - w.start); });
+  $$('[data-timer="live"]').forEach(el => { const w = S.workouts[today()]; if (w && w.start && !w.end) el.textContent = clock(sessionMs(w)); });
   if (REST) { if (Date.now() >= REST.end) restDone(); else paintRest(); }
   if (Date.now() - hintAt >= 15000) { hintAt = Date.now(); U.hintIdx++; refreshHint(); }
 }
 setInterval(tick, 500);
 
 /* Backup */
+function snapshotStore() {
+  if (ACTIVE && STORE && STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].role === 'athlete') {
+    STORE.profiles[ACTIVE].data = S;
+    STORE.profiles[ACTIVE].updatedAt = new Date().toISOString();
+    persistStore();
+  }
+  return STORE;
+}
 function exportData() {
-  const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' }), name = `peak-fitness-backup-${today()}.json`;
+  const payload = { app: 'peak-fitness', version: 1, savedAt: new Date().toISOString(), store: snapshotStore() };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }), name = `peak-fitness-backup-${today()}.json`;
   const file = window.File ? new File([blob], name, { type: 'application/json' }) : null;
   if (file && navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: 'PEAK Fitness backup' }).catch(() => {}); return; }
   const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+function restoreBackupObject(d) {
+  if (!d || typeof d !== 'object') return false;
+  const store = d.store && d.store.profiles ? d.store : (d.profiles && d.profiles.adnan ? d : null);
+  if (store) {
+    localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    return true;
+  }
+  if (!d.workouts || typeof d.workouts !== 'object') return false;
+  const id = ACTIVE && STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].role === 'athlete' ? ACTIVE : 'adnan';
+  if (!STORE.profiles[id]) return false;
+  STORE.profiles[id].data = d;
+  persistStore();
+  return true;
+}
 function importData() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'application/json,.json';
   inp.onchange = () => { const file = inp.files[0]; if (!file) return; file.text().then(txt => {
-    try { const d = JSON.parse(txt); if (!d || !d.plan || !d.workouts) throw 0; if (!confirm('Replace everything on this phone with this backup?')) return; localStorage.setItem(KEY, JSON.stringify(d)); S = load(); render(); toast('Backup restored'); }
-    catch (_) { toast('That file is not a PEAK Fitness backup', { err: true }); }
+    try {
+      const d = JSON.parse(txt);
+      if (!confirm('Restore this backup? Workouts, meals, weigh-ins and body fat will be replaced. Progress photos stay as they are.')) return;
+      if (!restoreBackupObject(d)) throw 0;
+      location.reload();
+    } catch (_) { toast('That file is not a PEAK Fitness backup', { err: true }); }
   }); };
   inp.click();
 }
@@ -4177,21 +4338,13 @@ function paintLocalRoster() {
   const note = $('#trainerNote'), box = $('#trainerRoster');
   if (!box) return;
   TRAINER_SYNCED = { adnan: null, ali: null };
-  const people = ['adnan', 'ali'].map(localAthlete).filter(Boolean);
-  const adnan = people.find(p => p.id === 'adnan');
+  const adnan = localAthlete('adnan');
   TRAINER_DATA = adnan && adnan.data ? adnan.data : null;
   if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
-  if (!people.length) {
-    if (note) { note.hidden = false; note.textContent = 'Progress fills in here from this phone.'; }
-    box.innerHTML = '';
-    return;
-  }
   if (note) note.hidden = true;
-  box.innerHTML = newsLine() + people.map(person => {
-    TRAINER_WHO = person.id;
-    return trainerCard(person);
-  }).join('');
+  box.innerHTML = '';
   TRAINER_WHO = 'adnan';
+  openTrainerDetail('adnan');
 }
 let TD = { range: '3M', key: 'total', book: null };
 function closeTrainerDetail() {
@@ -4211,7 +4364,67 @@ function loggedSetLines(sets) {
     return 'Ticked';
   });
 }
-function trainerHistory(data) {
+let TV = { mealDay: '', plan: 'push', pose: 'front', left: '', right: '', weeks: [] };
+function trainerKg(kg) { return fmt(num(kg), 1) + ' kg'; }
+function trainerWeighIns(data) {
+  return sortByDate(((data && data.bodyweight) || []).filter(b => b && b.date && num(b.value) > 0));
+}
+function trainerWeightWeeks(data) {
+  const map = new Map();
+  trainerWeighIns(data).forEach(b => {
+    const mon = weekMonday(b.date);
+    if (!map.has(mon)) map.set(mon, []);
+    map.get(mon).push(b);
+  });
+  return Array.from(map.keys()).sort().reverse().map(mon => {
+    const rows = map.get(mon);
+    const avg = rows.reduce((sum, b) => sum + num(b.value), 0) / rows.length;
+    return { mon, avg, n: rows.length };
+  });
+}
+function trainerMealTicks(data, date) {
+  const saved = data && data.days && data.days[date] && Array.isArray(data.days[date].meals) ? data.days[date].meals : [];
+  if (saved.length) return saved.filter(m => m && m.name).map(m => ({ name: m.name, items: m.items || '', done: !!m.done }));
+  return planForDate(date).map(m => ({ name: m.name, items: m.items, done: false }));
+}
+function trainerMealPlanHTML(data) {
+  if (!TV.mealDay) TV.mealDay = weekdayOf(today());
+  const pills = WEEK_ORDER.map(day => `<button type="button" class="td-pill${day === TV.mealDay ? ' on' : ''}" data-td-meal="${day}">${day.slice(0, 3)}</button>`).join('');
+  const meals = (WEEK_PLAN[TV.mealDay] || []).map(m => `<article class="td-block"><h3>${esc(m.name)}</h3><p class="td-meal-items">${esc(m.items)}</p></article>`).join('');
+  const todayTicks = trainerMealTicks(data, today());
+  const todayDone = todayTicks.filter(m => m.done).length;
+  const start = weekMonday(today());
+  const weekRows = [];
+  for (let i = 0; i < 7; i++) {
+    const date = addDays(start, i);
+    if (date > today()) break;
+    const ticks = trainerMealTicks(data, date);
+    weekRows.push(`<li><b>${esc(shortDate(date))}</b> ${ticks.filter(m => m.done).length} of ${ticks.length} ticked</li>`);
+  }
+  return `<section class="td-sec" id="tdMeals"><h2>Meals</h2>
+    <div class="td-pills">${pills}</div>
+    ${meals}
+    <h3 class="td-sub">Ticked today</h3>
+    <p class="td-line">${todayDone} of ${todayTicks.length} ticked</p>
+    <ul class="td-meals">${todayTicks.map(m => `<li class="${m.done ? 'on' : ''}">${esc(m.name)}</li>`).join('')}</ul>
+    <h3 class="td-sub">Ticked this week</h3>
+    <ul class="td-bw">${weekRows.join('')}</ul>
+  </section>`;
+}
+function trainerPlansHTML(data) {
+  const templates = (data && data.gym && data.gym.templates) || SEED_TEMPLATES();
+  const pills = ['push', 'pull', 'legs'].map(day => `<button type="button" class="td-pill${TV.plan === day ? ' on' : ''}" data-td-plan="${day}">${DAYNAME[day]}</button>`).join('');
+  const rows = (templates[TV.plan] || []).map(t => {
+    const lib = (t.key && LIB[t.key]) || null;
+    const sets = num(t.sets) || (lib && lib.sets) || 0;
+    const reps = (lib && lib.repText) || t.reps || '';
+    const rest = restLabel(num(t.rest) || (lib && lib.rest) || 180);
+    const restTxt = /rest/i.test(rest) ? rest : rest + ' rest';
+    return `<li><b>${esc(t.name)}</b><span>${esc(sets + ' × ' + reps + ' · ' + restTxt)}</span></li>`;
+  }).join('');
+  return `<section class="td-sec" id="tdPlans"><h2>Workout plans</h2><div class="td-pills">${pills}</div><ul class="td-plan">${rows}</ul></section>`;
+}
+function trainerLoggedHTML(data) {
   const workouts = (data && data.workouts) || {};
   const sessions = Object.keys(workouts).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().map(date => {
     const w = workouts[date];
@@ -4225,24 +4438,90 @@ function trainerHistory(data) {
     const title = (prettyDate(date) || date) + (w.day && DAYNAME[w.day] ? ' · ' + DAYNAME[w.day] : '');
     return `<article class="td-block"><h3>${esc(title)}</h3>${blocks}</article>`;
   }).join('');
-  const days = (data && data.days) || {};
-  const meals = Object.keys(days).filter(k => /^\d{4}-\d{2}-\d{2}$/.test(k)).sort().reverse().map(date => {
-    const list = days[date] && Array.isArray(days[date].meals) ? days[date].meals.filter(m => m && m.name) : [];
-    if (!list.some(m => m.done)) return '';
-    const done = list.filter(m => m.done).length;
-    return `<article class="td-block"><h3>${esc((prettyDate(date) || date) + ' · ' + done + ' of ' + list.length)}</h3><ul class="td-meals">${list.map(m => `<li class="${m.done ? 'on' : ''}">${esc(m.name)}</li>`).join('')}</ul></article>`;
-  }).join('');
-  const weights = sortByDate(((data && data.bodyweight) || []).filter(b => b && num(b.value) > 0)).slice().reverse();
-  const bw = weights.map(b => `<li><b>${esc(prettyDate(b.date) || String(b.date).slice(0, 10))}</b> ${esc(trainerBody(b.value))}</li>`).join('');
-  const bfRows = bodyFatReadings(data && data.bodyFat);
-  const lastBf = bfRows[bfRows.length - 1];
-  const bfBlock = lastBf
-    ? `<p class="td-bf"><b>${fmt(num(lastBf.bf), 1)}%</b> · ${esc(shortDate(lastBf.date))}</p>${bodyFatHistoryHTML(bfRows, true)}`
-    : '<p class="td-empty">No body fat readings</p>';
-  return `<section class="td-sec"><h2>Workouts</h2>${sessions || '<p class="td-empty">No workouts saved</p>'}</section>
-    <section class="td-sec"><h2>Meals</h2>${meals || '<p class="td-empty">No meals ticked</p>'}</section>
-    <section class="td-sec"><h2>Body weight</h2>${bw ? `<ul class="td-bw">${bw}</ul>` : '<p class="td-empty">No weigh-ins</p>'}</section>
-    <section class="td-sec"><h2>Body fat</h2>${bfBlock}</section>`;
+  const prs = [];
+  Object.keys(workouts).sort().reverse().forEach(date => {
+    ((workouts[date] && workouts[date].prs) || []).forEach(p => prs.push({ date, name: p.name, weight: p.weight, reps: p.reps }));
+  });
+  ((data && data.saved) || []).forEach(w => (w.prs || []).forEach(p => prs.push({ date: w.date, name: p.name, weight: p.weight, reps: p.reps })));
+  const prHTML = prs.length ? `<ul class="td-bw">${prs.map(p => `<li><b>${esc(p.name)}</b> ${esc(fmt(num(p.weight), num(p.weight) % 1 ? 1 : 0))} kg × ${esc(String(num(p.reps)))} · ${esc(shortDate(p.date))}</li>`).join('')}</ul>` : '<p class="td-empty">No PRs saved</p>';
+  return `<section class="td-sec"><h2>Logged workouts</h2>${sessions || '<p class="td-empty">No workouts saved</p>'}</section>
+    <section class="td-sec"><h2>PRs</h2>${prHTML}</section>`;
+}
+function trainerWeightHTML(data) {
+  const rows = trainerWeighIns(data);
+  const last = rows[rows.length - 1];
+  const weeks = trainerWeightWeeks(data);
+  const weekHTML = weeks.length ? weeks.map(w => `<li><b>${esc(shortDate(w.mon))}</b> ${trainerKg(w.avg)} avg · ${w.n} weigh-in${w.n === 1 ? '' : 's'}</li>`).join('') : '';
+  const dayHTML = rows.slice().reverse().map(b => `<li><b>${esc(shortDate(b.date))}</b> ${trainerKg(b.value)}</li>`).join('');
+  return `<section class="td-sec" id="tdWeight"><h2>Weight</h2>
+    <p class="td-line">${last ? 'Latest weigh-in · ' + esc(shortDate(last.date)) : 'No weigh-ins'}</p>
+    <h3 class="td-sub">Weekly averages</h3>
+    ${weekHTML ? `<ul class="td-bw td-scroll">${weekHTML}</ul>` : '<p class="td-empty">No weekly averages yet</p>'}
+    <h3 class="td-sub">Daily weigh-ins</h3>
+    ${dayHTML ? `<ul class="td-bw td-scroll">${dayHTML}</ul>` : '<p class="td-empty">No weigh-ins</p>'}
+  </section>`;
+}
+function trainerBodyFatHTML(data) {
+  const rows = bodyFatReadings(data && data.bodyFat);
+  const last = rows[rows.length - 1];
+  const prev = rows.length > 1 ? rows[rows.length - 2] : null;
+  const delta = last && prev ? Math.round((last.bf - prev.bf) * 10) / 10 : null;
+  const deltaTxt = delta == null ? '' : ' · ' + (delta > 0 ? '+' : delta < 0 ? '−' : '') + Math.abs(delta).toFixed(1);
+  return `<section class="td-sec"><h2>Body fat</h2>${last ? `<p class="td-bf"><b>${fmt(num(last.bf), 1)}%</b> · ${esc(shortDate(last.date))}${esc(deltaTxt)}</p>${bodyFatHistoryHTML(rows, true)}` : '<p class="td-empty">No body fat readings</p>'}</section>`;
+}
+function trainerConsistencyHTML(data) {
+  const start = weekMonday(today());
+  const slice = weekSlice(data, start);
+  const summary = summarizeAthlete(data);
+  return `<section class="td-sec"><h2>This week</h2>
+    <p class="td-line">${slice.workouts} workout${slice.workouts === 1 ? '' : 's'}</p>
+    <p class="td-line">${slice.mealsPct == null ? 'No meals ticked this week' : slice.mealsPct + '% meals ticked'}</p>
+    <p class="td-line">${summary.streak ? summary.streak + ' day streak' : 'No streak yet'}</p>
+  </section>`;
+}
+function trainerHistory(data) {
+  return trainerWeightHTML(data) + trainerConsistencyHTML(data) + trainerBodyFatHTML(data) + trainerMealPlanHTML(data) + trainerPlansHTML(data) + trainerLoggedHTML(data);
+}
+function trainerShot(week, pose) {
+  if (!week || !week.shots) return null;
+  if (week.shots[pose] && week.shots[pose].url) return week.shots[pose];
+  const alias = (POSE_ALIAS[pose] || []).find(id => week.shots[id] && week.shots[id].url);
+  return alias ? week.shots[alias] : null;
+}
+function trainerPhotoDates(pose) {
+  return (TV.weeks || []).filter(w => trainerShot(w, pose)).map(w => w.week).sort();
+}
+function trainerCompareHTML() {
+  const dates = trainerPhotoDates(TV.pose);
+  if (!TV.left || !dates.includes(TV.left)) TV.left = dates[0] || '';
+  if (!TV.right || !dates.includes(TV.right)) TV.right = dates[dates.length - 1] || '';
+  const shot = date => trainerShot((TV.weeks || []).find(w => w.week === date), TV.pose);
+  const left = shot(TV.left), right = shot(TV.right);
+  const posePills = POSES.map(p => `<button type="button" class="td-pill${TV.pose === p.id ? ' on' : ''}" data-td-pose="${p.id}">${esc(p.line)}</button>`).join('');
+  const options = side => dates.map(d => `<option value="${d}"${(side === 'left' ? TV.left : TV.right) === d ? ' selected' : ''}>${esc(shortDate(d))}</option>`).join('');
+  const pane = (label, item, date) => `<figure>${item && item.url ? `<img src="${item.url}" alt="">` : '<div class="td-miss">No photo</div>'}<figcaption>${esc(label)} · ${esc(date ? shortDate(date) : '—')}</figcaption></figure>`;
+  return `<section class="td-sec" id="tdPhotos"><h2>Progress photos</h2>
+    <div class="td-pills">${posePills}</div>
+    <div class="td-compare">${pane('First', left, TV.left)}${pane('Latest', right, TV.right)}</div>
+    <div class="td-compare-nav">
+      <button type="button" class="icon-btn" data-td-photo="left-prev" aria-label="Earlier left photo">${I.left}</button>
+      <select class="field" data-td-photo-date="left">${options('left')}</select>
+      <button type="button" class="icon-btn" data-td-photo="left-next" aria-label="Later left photo">${I.right}</button>
+    </div>
+    <div class="td-compare-nav">
+      <button type="button" class="icon-btn" data-td-photo="right-prev" aria-label="Earlier right photo">${I.left}</button>
+      <select class="field" data-td-photo-date="right">${options('right')}</select>
+      <button type="button" class="icon-btn" data-td-photo="right-next" aria-label="Later right photo">${I.right}</button>
+    </div>
+  </section>`;
+}
+function shiftTrainerPhoto(side, dir) {
+  const dates = trainerPhotoDates(TV.pose);
+  const cur = side === 'left' ? TV.left : TV.right;
+  const i = Math.max(0, dates.indexOf(cur));
+  const next = dates[Math.min(dates.length - 1, Math.max(0, i + dir))] || '';
+  if (side === 'left') TV.left = next; else TV.right = next;
+  const host = $('#tdPhotos'); if (host) host.outerHTML = trainerCompareHTML();
 }
 function holdRow(key, name, sub, points, value, change, digits) {
   const pct = points.length >= 2 && change ? change.pct : null;
@@ -4267,9 +4546,9 @@ function paintTrainerChart() {
   const raw = seriesFor(TD.key, book);
   const all = TD.key === 'body' && trainerLb() ? raw.map(p => ({ date: p.date, value: bodyLb(p.value) })) : raw;
   const shown = rangePoints(all, TD.range, today());
-  if ($('#tdK')) $('#tdK').textContent = titleFor(TD.key, book);
+  if ($('#tdK')) $('#tdK').textContent = TD.key === 'body' ? 'Current weight' : titleFor(TD.key, book);
   const last = all.length ? all[all.length - 1].value : null;
-  if ($('#tdN')) $('#tdN').textContent = last == null ? '—' : fmt(last, TD.key === 'body' ? 1 : 0);
+  if ($('#tdN')) $('#tdN').textContent = last == null ? '—' : fmt(last, TD.key === 'body' ? 1 : 0) + (TD.key === 'body' ? ' kg' : '');
   const chg = $('#tdChg');
   if (chg) {
     chg.className = 'td-chg';
@@ -4317,7 +4596,11 @@ async function paintTrainerPhotos(profile) {
     const weeks = groupPhotos(rows).filter(w => weekCount(w) > 0);
     TRAINER_PHOTOS = [];
     weeks.forEach(w => Object.keys(w.shots || {}).forEach(slot => { if (w.shots[slot] && w.shots[slot].url) TRAINER_PHOTOS.push(w.shots[slot].url); }));
-    host.outerHTML = trainerPhotoHTML(weeks);
+    TV.weeks = weeks;
+    const dates = trainerPhotoDates(TV.pose);
+    TV.left = dates[0] || '';
+    TV.right = dates[dates.length - 1] || '';
+    host.outerHTML = dates.length ? trainerCompareHTML() : '<section class="td-sec" id="tdPhotos"><h2>Progress photos</h2><p class="td-empty">No progress photos on this phone</p></section>';
     const shown = $('#tdPhotos');
     if (shown) $$('img', shown).forEach(img => {
       if (img.complete && !img.naturalWidth) markPhotoUnreadable(img);
@@ -4328,14 +4611,18 @@ async function paintTrainerPhotos(profile) {
   }
 }
 function openTrainerDetail(id) {
-  TRAINER_WHO = id === 'ali' ? 'ali' : 'adnan';
-  const person = localAthlete(TRAINER_WHO);
-  const raw = TRAINER_SYNCED[TRAINER_WHO] || (person && person.data) || (TRAINER_WHO === 'adnan' ? TRAINER_DATA : null) || {};
+  TRAINER_WHO = 'adnan';
+  TV.mealDay = weekdayOf(today());
+  TV.plan = 'push';
+  TV.pose = 'front';
+  const person = localAthlete('adnan');
+  const raw = TRAINER_SYNCED.adnan || (person && person.data) || TRAINER_DATA || {};
   const data = normalizeAthlete(raw);
   TD = { range: '3M', key: 'body', book: strengthBook(data, '') };
   const panel = $('#trainerDetail'); if (!panel) return;
   const kicker = panel.querySelector('.g-kicker');
-  if (kicker) kicker.textContent = TRAINER_WHO === 'ali' ? 'Ali' : 'Adnan';
+  if (kicker) kicker.textContent = 'Adnan';
+  const trainerPanel = $('#trainer'); if (trainerPanel) trainerPanel.hidden = true;
   panel.hidden = false;
   panel.scrollTop = 0;
   paintTrainerChart();
@@ -4364,30 +4651,22 @@ async function loadRoster() {
     const person = localAdnan();
     TRAINER_DATA = person && person.data ? person.data : null;
     if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
-    box.innerHTML = person && person.logged ? newsLine() + trainerCard(person) : '';
-    if (person && person.logged && note) note.hidden = true;
-    return;
-  }
-  const athletes = data.athletes.filter(a => a && (a.id === 'adnan' || a.id === 'ali' || a.id === 'adam')).map(a => Object.assign({}, a, { id: a.id === 'adam' ? 'ali' : a.id, name: a.id === 'adam' || a.id === 'ali' ? 'Ali' : (a.name || 'Adnan'), book: a.strength || null, logged: rosterLogged(a) }));
-  TRAINER_SYNCED = { adnan: null, ali: null };
-  athletes.forEach(a => { if (a.id === 'adnan' || a.id === 'ali') TRAINER_SYNCED[a.id] = a.data || null; });
-  const localPeople = ['adnan', 'ali'].map(localAthlete).filter(Boolean);
-  const people = ['adnan', 'ali'].map(id => athletes.find(a => a.id === id) || localPeople.find(a => a.id === id)).filter(Boolean);
-  const adnan = people.find(p => p.id === 'adnan');
-  TRAINER_DATA = adnan && adnan.data ? adnan.data : null;
-  if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
-  if (!people.length) {
-    if (note) { note.hidden = false; note.textContent = 'Progress fills in here once sync is on.'; }
     box.innerHTML = '';
+    if (note) note.hidden = true;
+    openTrainerDetail('adnan');
     return;
   }
+  const athletes = data.athletes.filter(a => a && a.id === 'adnan').map(a => Object.assign({}, a, { id: 'adnan', name: a.name || 'Adnan', book: a.strength || null, logged: rosterLogged(a) }));
+  TRAINER_SYNCED = { adnan: null, ali: null };
+  const remote = athletes.find(a => a.id === 'adnan');
+  if (remote) TRAINER_SYNCED.adnan = remote.data || null;
+  const adnan = remote || localAthlete('adnan');
+  TRAINER_DATA = adnan && adnan.data ? adnan.data : (localAthlete('adnan') || {}).data || null;
+  if (TRAINER_DATA) noteTrainerVisit(TRAINER_DATA);
   if (note) note.hidden = true;
-  box.innerHTML = newsLine() + people.map(person => {
-    TRAINER_WHO = person.id;
-    if (!person.data) person.data = (localAthlete(person.id) || {}).data;
-    return trainerCard(person);
-  }).join('');
+  box.innerHTML = '';
   TRAINER_WHO = 'adnan';
+  openTrainerDetail('adnan');
 }
 function rememberOffline() {
   if (!STORE.picked || !ACTIVE || !STORE.profiles[ACTIVE]) return false;
@@ -4464,8 +4743,48 @@ $('#trainerDetail').addEventListener('click', e => {
   const range = e.target.closest('[data-td-range]');
   if (range) { TD.range = range.dataset.tdRange; paintTrainerChart(); return; }
   const lift = e.target.closest('[data-td-lift]');
-  if (lift) { TD.key = lift.dataset.tdLift; paintTrainerChart(); }
+  if (lift) { TD.key = lift.dataset.tdLift; paintTrainerChart(); return; }
+  const meal = e.target.closest('[data-td-meal]');
+  if (meal) {
+    TV.mealDay = meal.dataset.tdMeal;
+    const host = $('#tdMeals');
+    const data = normalizeAthlete(TRAINER_SYNCED.adnan || (localAthlete('adnan') || {}).data || TRAINER_DATA || {});
+    if (host) host.outerHTML = trainerMealPlanHTML(data);
+    return;
+  }
+  const plan = e.target.closest('[data-td-plan]');
+  if (plan) {
+    TV.plan = plan.dataset.tdPlan;
+    const host = $('#tdPlans');
+    const data = normalizeAthlete(TRAINER_SYNCED.adnan || (localAthlete('adnan') || {}).data || TRAINER_DATA || {});
+    if (host) host.outerHTML = trainerPlansHTML(data);
+    return;
+  }
+  const pose = e.target.closest('[data-td-pose]');
+  if (pose) {
+    TV.pose = pose.dataset.tdPose;
+    const dates = trainerPhotoDates(TV.pose);
+    TV.left = dates[0] || '';
+    TV.right = dates[dates.length - 1] || '';
+    const host = $('#tdPhotos');
+    if (host) host.outerHTML = trainerCompareHTML();
+    return;
+  }
+  const step = e.target.closest('[data-td-photo]');
+  if (step) {
+    const dir = step.dataset.tdPhoto.endsWith('prev') ? -1 : 1;
+    shiftTrainerPhoto(step.dataset.tdPhoto.startsWith('left') ? 'left' : 'right', dir);
+  }
 });
+$('#trainerDetail').addEventListener('change', e => {
+  const sel = e.target.closest('[data-td-photo-date]');
+  if (!sel) return;
+  if (sel.dataset.tdPhotoDate === 'left') TV.left = sel.value;
+  else TV.right = sel.value;
+  const host = $('#tdPhotos');
+  if (host) host.outerHTML = trainerCompareHTML();
+});
+if ($('#trainerDetailSwitch')) $('#trainerDetailSwitch').addEventListener('click', askSwitch);
 bindChartScrub($('#trainerDetail'));
 $('#photos').addEventListener('click', e => {
   if (e.target.closest('[data-act=photos-save-library]')) {
@@ -4596,7 +4915,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v69';
+const APP_BUILD = 'peakfit-v70';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;
@@ -4605,7 +4924,7 @@ function updateRowHTML(id) {
 }
 function paintUpdateStatus() {
   const text = APP_BUILD + ' · ' + UPDATE_STATUS;
-  ['updateStateProgress', 'updateStateTrainer'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = text; });
+  ['updateStateProgress', 'updateStateTrainer', 'updateStateTrainerDetail'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = text; });
   const banner = $('#updateBanner');
   if (banner) banner.hidden = UPDATE_STATUS !== 'Update available';
 }
@@ -4666,5 +4985,5 @@ initSync();
 window.PEAK = { interpret: t => { const r = runCommand(t); return r; }, normalise, get data() { return S; },
   hints: at => computeHints(at ? new Date(at) : now()).map(h => h.id + ': ' + h.text),
   setClock: at => { CLOCK = at ? new Date(at).getTime() - Date.now() : 0; U.mealsDate = today(); U.gymDate = today(); bootDay = today(); render(); return now().toString(); },
-  cycleDay, get rest() { return REST; } };
+  cycleDay, get rest() { return REST; }, restoreBackup: restoreBackupObject };
 })();

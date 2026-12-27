@@ -18,7 +18,7 @@
 /* Set theme before first paint so there is no flash */
 (function(){try{var t='dark',raw=localStorage.getItem('peakfit.profiles.v1');if(raw){var s=JSON.parse(raw),p=s.activeId&&s.profiles&&s.profiles[s.activeId];if(p&&p.theme)t=p.theme}else if(localStorage.getItem('peakfit.theme'))t=localStorage.getItem('peakfit.theme');document.documentElement.setAttribute('data-theme',t);var m=document.querySelector('meta[name="theme-color"]');if(m)m.setAttribute('content',t==='light'?'#ffffff':'#000000')}catch(e){}})();
 </script>
-<link rel="stylesheet" href="styles.css?v=peakfit-v69">
+<link rel="stylesheet" href="styles.css?v=peakfit-v70">
 </head>
 <body>
 <button type="button" class="update-banner" id="updateBanner" hidden>Update available, tap to update</button>
@@ -75,8 +75,9 @@
   <div class="restbar" id="restBar" role="timer" aria-label="Rest timer">
     <span class="rest-fill" id="restFill"></span>
     <div class="rest-main"><span class="rest-l">Rest</span><span class="rest-t" id="restTime">3:00</span><span class="rest-n" id="restName"></span></div>
-    <button class="chip" data-rest="add">+30s</button>
-    <button class="del" data-rest="skip" aria-label="Skip rest"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button class="chip" data-rest="sub">−15s</button>
+    <button class="chip" data-rest="add">+15s</button>
+    <button class="chip" data-rest="skip">Skip</button>
   </div>
 </div>
 
@@ -124,15 +125,16 @@
     <p class="trainer-note" id="trainerNote"></p>
     <div class="trainer-roster" id="trainerRoster"></div>
     <button type="button" class="switch-link" id="trainerSwitch">Switch person</button>
-    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v69 · You're up to date</span></button>
+    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainer">peakfit-v70 · You're up to date</span></button>
   </div>
 </div>
 <div class="trainer-detail" id="trainerDetail" hidden>
   <div class="trainer-in">
-    <button type="button" class="td-back" id="trainerBack">Back</button>
+    <button type="button" class="td-back" id="trainerBack" hidden>Back</button>
+    <button type="button" class="switch-link" id="trainerDetailSwitch">Switch person</button>
     <p class="g-kicker">Adnan</p>
-    <h1>Progress</h1>
-    <p class="td-k" id="tdK">Strength score</p>
+    <h1>Adnan</h1>
+    <p class="td-k" id="tdK">Current weight</p>
     <div class="td-price"><span id="tdN">—</span></div>
     <p class="td-chg" id="tdChg"></p>
     <div id="tdChart"></div>
@@ -142,9 +144,10 @@
       <button type="button" data-td-range="3M" class="on">3M</button>
       <button type="button" data-td-range="ALL">ALL</button>
     </div>
-    <p class="td-h">Holdings</p>
-    <div id="tdHolds"></div>
     <div id="tdHistory"></div>
+    <p class="td-h">Strength score</p>
+    <div id="tdHolds"></div>
+    <button type="button" class="update-row" data-act="check-update"><b>Check for updates</b><span id="updateStateTrainerDetail">peakfit-v70 · You're up to date</span></button>
   </div>
 </div>
 <div class="who" id="signIn" hidden>
@@ -186,6 +189,6 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=peakfit-v69"></script>
+<script src="app.js?v=peakfit-v70"></script>
 </body>
 </html>
