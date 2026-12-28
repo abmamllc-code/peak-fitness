@@ -354,6 +354,7 @@ function blank() {
     bmi: [],                            // [ {id,date,value} ] BMI readings
     measure: { unit: 'in', types: ['Chest', 'Arms', 'Waist'], entries: [] }, // entries: {id,date,type,value}
     xp: { total: 0, seen: {}, celebrated: 1 },
+    steps: {},
   };
 }
 function normalizeAthlete(d) {
@@ -379,6 +380,7 @@ function normalizeAthlete(d) {
         seen: d.xp && d.xp.seen && typeof d.xp.seen === 'object' ? d.xp.seen : {},
         celebrated: d.xp && num(d.xp.celebrated) || 1,
       },
+      steps: (d.steps && typeof d.steps === 'object') ? Object.fromEntries(Object.entries(d.steps).filter(([k, v]) => /^\d{4}-\d{2}-\d{2}$/.test(k) && typeof v === 'number' && v >= 0 && isFinite(v))) : {},
     };
     // Replace any older meal plan. Keep a tick only when that day's breakfast, lunch or dinner was already ticked.
     out.plan = planForDate(today());
@@ -2111,6 +2113,21 @@ function weekSunday(isoDate) {
   return addDays(day, -parseISO(day).getDay());
 }
 function isSunday(isoDate) { return !!isoDate && parseISO(isoDate).getDay() === 0; }
+function stepsToday() { return (S.steps && S.steps[today()]) || 0; }
+function stepsForDate(d) { return (S.steps && S.steps[d]) || 0; }
+function stepsWeekTotal(dateStr) {
+  const mon = weekMonday(dateStr || today());
+  let total = 0;
+  for (let i = 0; i < 7; i++) total += stepsForDate(addDays(mon, i));
+  return total;
+}
+function stepsWeekDays(dateStr) {
+  const mon = weekMonday(dateStr || today());
+  const days = [];
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i); days.push({ date: d, steps: stepsForDate(d), future: d > today() }); }
+  return days;
+}
+function stepsDaysHit(dateStr) { return stepsWeekDays(dateStr).filter(d => d.steps >= 10000 && !d.future).length; }
 function photoId(profile, week, slot) { return profile + '|' + week + '|' + slot; }
 function photoDb() {
   return new Promise((resolve, reject) => {
@@ -3197,6 +3214,30 @@ function weekBarChart() {
   const count = days.filter(d => d.trained).length;
   return `<div class="wbar-card"><div class="wbar-head"><span class="wbar-label">This week</span><span class="wbar-count">${count}/7 days</span></div><div class="wbar-bars">${bars}</div></div>`;
 }
+function stepsCardHTML() {
+  const todaySteps = stepsToday();
+  const weekTotal = stepsWeekTotal();
+  const dailyGoal = 10000;
+  const weeklyGoal = 70000;
+  const dailyPct = Math.min(100, Math.round(todaySteps / dailyGoal * 100));
+  const weekPct = Math.min(100, Math.round(weekTotal / weeklyGoal * 100));
+  const dailyColor = todaySteps >= dailyGoal ? 'var(--green)' : 'var(--gold)';
+  return `<button type="button" class="steps-card" id="stepsCard" data-act="progress-sub" data-sub="steps">
+    <div class="steps-card-head">
+      <div class="steps-card-icon"><svg viewBox="0 0 24 24"><path d="M5 20v-5M10 20v-9M15 20V6M20 20v-3"/></svg></div>
+      <span class="steps-card-title">Steps</span>
+      ${I.chevR}
+    </div>
+    <div class="steps-card-today">
+      <span class="steps-card-val">${fmtInt(todaySteps)}<small> / ${fmtInt(dailyGoal)}</small></span>
+      <div class="steps-bar"><div class="steps-bar-fill" style="width:${dailyPct}%;background:${dailyColor}"></div></div>
+    </div>
+    <div class="steps-card-week">
+      <span class="steps-card-week-val">${fmtInt(weekTotal)} / ${fmtInt(weeklyGoal)}</span>
+      <span class="steps-card-week-pct">${weekPct}%</span>
+    </div>
+  </button>`;
+}
 function progressDashGrid() {
   const book = strengthBook(S);
   const exCount = new Set();
@@ -3502,6 +3543,78 @@ function renderCompete() {
       ${liftRows || '<div class="pdash-empty">No shared lifts logged yet</div>'}
     </div>`;
 }
+function renderStepsSub() {
+  const todaySteps = stepsToday();
+  const dailyGoal = 10000;
+  const weeklyGoal = 70000;
+  const weekTotal = stepsWeekTotal();
+  const days = stepsWeekDays();
+  const daysHit = stepsDaysHit();
+  const dailyPct = Math.min(100, Math.round(todaySteps / dailyGoal * 100));
+  const weekPct = Math.min(100, Math.round(weekTotal / weeklyGoal * 100));
+  const dailyColor = todaySteps >= dailyGoal ? 'var(--green)' : 'var(--gold)';
+  const weekColor = weekTotal >= weeklyGoal ? 'var(--green)' : 'var(--gold)';
+  const toGo = Math.max(0, dailyGoal - todaySteps);
+  const elapsed = days.filter(d => !d.future).length || 1;
+  const avg = Math.round(weekTotal / elapsed);
+  const maxSteps = Math.max(dailyGoal * 1.2, ...days.map(d => d.steps));
+  const barLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const goalPct = Math.round(dailyGoal / maxSteps * 100);
+  const bars = days.map((d) => {
+    const h = d.steps > 0 ? Math.max(4, Math.round(d.steps / maxSteps * 100)) : 0;
+    const color = d.future ? 'var(--bg-elev-2)' : d.steps >= dailyGoal ? 'var(--green)' : 'var(--gold)';
+    const opacity = d.future ? '0.35' : '1';
+    return `<div class="steps-chart-col" style="height:${h}%;background:${color};opacity:${opacity}"></div>`;
+  }).join('');
+  const dayLabelHTML = barLabels.map(l => `<span class="steps-chart-label">${l}</span>`).join('');
+  const activeName = ACTIVE === 'ali' ? 'ali' : 'adnan';
+  return `${progressSubBack('Steps')}
+    <div class="pdash-section steps-today-card">
+      <div class="steps-big-val">${fmtInt(todaySteps)}</div>
+      <div class="steps-goal-label">/ ${fmtInt(dailyGoal)} daily goal</div>
+      <div class="steps-bar steps-bar-lg"><div class="steps-bar-fill" style="width:${dailyPct}%;background:${dailyColor}"></div></div>
+      <div class="steps-to-go">${todaySteps >= dailyGoal ? '<span class="steps-hit">Goal hit</span>' : fmtInt(toGo) + ' steps to go'}</div>
+    </div>
+    <div class="pdash-section steps-week-card">
+      <h3 class="pdash-section-title">This Week</h3>
+      <div class="steps-week-row">
+        <span class="steps-week-total">${fmtInt(weekTotal)} / ${fmtInt(weeklyGoal)}</span>
+        <span class="steps-week-pct">${weekPct}%</span>
+      </div>
+      <div class="steps-bar"><div class="steps-bar-fill" style="width:${weekPct}%;background:${weekColor}"></div></div>
+      <div class="steps-week-meta">
+        <span>Avg ${fmtInt(avg)} / day</span>
+        <span>${daysHit} / 7 days hit</span>
+      </div>
+    </div>
+    <div class="pdash-section steps-chart">
+      <h3 class="pdash-section-title">Daily Steps</h3>
+      <div class="steps-chart-wrap">
+        <div class="steps-chart-plot">
+          <div class="steps-chart-goal" style="bottom:${goalPct}%"><span>10k</span></div>
+          <div class="steps-chart-bars">${bars}</div>
+        </div>
+        <div class="steps-chart-days">${dayLabelHTML}</div>
+      </div>
+    </div>
+    <div class="pdash-section">
+      <h3 class="pdash-section-title">Quick Entry</h3>
+      <form class="steps-manual-form" data-form="steps-manual" autocomplete="off">
+        <input class="field" id="stepsManualInput" name="v" inputmode="numeric" placeholder="Today's steps" value="${todaySteps > 0 ? todaySteps : ''}">
+        <button class="pill pill-gold" id="stepsManualSave" type="submit">Save</button>
+      </form>
+    </div>
+    <div class="pdash-section steps-sync-card">
+      <h3 class="pdash-section-title">Apple Health Auto-Sync</h3>
+      <button type="button" class="pill pill-gold steps-copy-url" id="stepsCopyUrl" data-act="steps-copy-url">Copy Sync URL</button>
+      <div class="steps-sync-url">https://<wbr>peak-fitness-sync.objection-copilot-worker.workers.dev/<wbr>api/<wbr>steps</div>
+      <div class="steps-sync-instructions">
+        <p>1. Open <b>Shortcuts</b> → Shortcuts tab → <b>+</b> to make a new shortcut. Add <b>Find Health Samples</b>, set Type to <b>Steps</b> and Start Date to <b>is today</b>. Then add <b>Calculate Statistics</b> and choose <b>Sum</b>.</p>
+        <p>2. Add <b>Get Contents of URL</b>, paste the sync URL, set Method to <b>POST</b>, Request Body to <b>JSON</b>, and add Text fields: <b>athlete</b> = <b>${esc(activeName)}</b>, <b>steps</b> = the Sum result, <b>date</b> = Current Date formatted as <b>yyyy-MM-dd</b> (Custom format).</p>
+        <p>3. Go to the <b>Automation</b> tab → <b>+</b> → <b>App</b> → choose <b>PEAK Fitness</b>, <b>Is Opened</b>, <b>Run Immediately</b> → pick this shortcut. Optionally add a <b>Time of Day</b> automation (e.g. hourly or every evening) too.</p>
+      </div>
+    </div>`;
+}
 function renderProgress() {
   const profileName = ACTIVE === 'ali' ? 'Ali' : 'Adnan';
   const wCount = Object.keys(S.workouts).filter(d => loggedWorkout(S.workouts[d])).length + (S.saved || []).filter(w => w && loggedWorkout(w)).length;
@@ -3523,7 +3636,8 @@ function renderProgress() {
   else if (U.progressSub === 'measures') body = renderProgressMeasures();
   else if (U.progressSub === 'calendar') body = renderProgressCalendar();
   else if (U.progressSub === 'compete') body = renderCompete();
-  else body = profileHeader + hintSlot('progress') + weekBarChart() + progressDashGrid() + checkinCardHTML();
+  else if (U.progressSub === 'steps') body = renderStepsSub();
+  else body = profileHeader + hintSlot('progress') + weekBarChart() + stepsCardHTML() + progressDashGrid() + checkinCardHTML();
   const settings = U.progressSub ? '' : `<div class="device-settings"><span>Settings</span><button type="button" class="switch-link" data-act="switch-person">Switch person</button>
     <div class="backup-mini"><button type="button" data-act="export">Export backup</button><button type="button" data-act="import">Restore backup</button></div>
     ${updateRowHTML('updateStateProgress')}</div>`;
@@ -3800,6 +3914,13 @@ views.addEventListener('click', e => {
     case 'switch-person': askSwitch(); break;
     case 'progress-sub': U.progressSub = a.dataset.sub; renderProgress(); window.scrollTo({ top: 0 }); break;
     case 'progress-back': U.progressSub = null; renderProgress(); window.scrollTo({ top: 0 }); break;
+    case 'steps-copy-url': {
+      const url = 'https://peak-fitness-sync.objection-copilot-worker.workers.dev/api/steps';
+      const fallback = () => { const ta = document.createElement('textarea'); ta.value = url; ta.style.cssText = 'position:fixed;left:-9999px'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Copied'); } catch (_) { toast('Copy failed', { err: true }); } document.body.removeChild(ta); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(() => toast('Copied')).catch(fallback);
+      else fallback();
+      break;
+    }
     case 'progress-range': U.progressRange = a.dataset.r; renderProgress(); break;
     case 'compete-filter': U.competeFilter = a.dataset.f; renderProgress(); break;
     case 'cal-month': U.calMonth = a.dataset.m; renderProgress(); break;
@@ -3962,6 +4083,14 @@ views.addEventListener('submit', e => {
     const t = titleCase(String(fd.get('t') || '')); if (!t) return; ensureMeasType(t); U.measType = t; commit();
   } else if (kind === 'shop-add') {
     const v = String(fd.get('v') || '').trim(); if (!v) return; const r = addShopItem(v); U.open.add('shop-extras'); commit('[data-form="shop-add"] .field'); toast(r);
+  } else if (kind === 'steps-manual') {
+    const raw = String(fd.get('v') || '').replace(/[,\s]/g, '');
+    const val = parseInt(raw, 10);
+    if (!isFinite(val) || val < 0) { toast('Enter a valid step count', { err: true }); return; }
+    if (!S.steps) S.steps = {};
+    S.steps[today()] = val;
+    commit();
+    toast('Steps saved');
   } else if (kind === 'shop-set-city') {
     const city = String(fd.get('city') || '').trim();
     const loc = getShopLocation();
@@ -5098,6 +5227,7 @@ function hasAthleteData(d) {
   if (Array.isArray(d.saved) && d.saved.length > 0) return true;
   if (d.measure && Object.keys(d.measure).some(k => Array.isArray(d.measure[k]) && d.measure[k].length > 0)) return true;
   if (d.days && Object.keys(d.days).some(dt => { const m = d.days[dt] && d.days[dt].meals; return Array.isArray(m) && m.some(x => x && x.done); })) return true;
+  if (d.steps && typeof d.steps === 'object' && Object.keys(d.steps).length > 0) return true;
   return false;
 }
 function isUserTyping() {
@@ -5223,6 +5353,15 @@ function mergeAthleteData(local, remote) {
     });
   }
   if (remote.gym && remote.gym.routines && !out.gym.routines) out.gym.routines = remote.gym.routines;
+  const rSteps = remote.steps && typeof remote.steps === 'object' ? remote.steps : {};
+  const lSteps = out.steps && typeof out.steps === 'object' ? out.steps : {};
+  Object.keys(rSteps).forEach(d => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return;
+    const rv = Number(rSteps[d]) || 0;
+    const lv = Number(lSteps[d]) || 0;
+    lSteps[d] = Math.max(rv, lv);
+  });
+  out.steps = lSteps;
   return out;
 }
 async function pullCompete() {
@@ -5599,9 +5738,31 @@ function paintTrainerTabs() {
   if ($('#tdWorkoutsPane')) $('#tdWorkoutsPane').hidden = tab !== 'workouts';
   if ($('#tdPhotosPane')) $('#tdPhotosPane').hidden = tab !== 'photos';
 }
+function trainerStepsCardHTML(data) {
+  const steps = data.steps && typeof data.steps === 'object' ? data.steps : {};
+  const todaySteps = steps[today()] || 0;
+  const dailyGoal = 10000;
+  const weeklyGoal = 70000;
+  const mon = weekMonday(today());
+  let weekTotal = 0, daysHit = 0;
+  for (let i = 0; i < 7; i++) { const d = addDays(mon, i); const v = steps[d] || 0; weekTotal += v; if (v >= dailyGoal && d <= today()) daysHit++; }
+  const dailyPct = Math.min(100, Math.round(todaySteps / dailyGoal * 100));
+  const dailyColor = todaySteps >= dailyGoal ? 'var(--green)' : 'var(--gold)';
+  return `<div class="trainer-steps-card" id="trainerStepsCard">
+    <h2>Steps</h2>
+    <div class="trainer-steps-row"><span>Today</span><b>${fmtInt(todaySteps)} / ${fmtInt(dailyGoal)}</b></div>
+    <div class="steps-bar"><div class="steps-bar-fill" style="width:${dailyPct}%;background:${dailyColor}"></div></div>
+    <div class="trainer-steps-row"><span>This week</span><b>${fmtInt(weekTotal)} / ${fmtInt(weeklyGoal)}</b></div>
+    <div class="trainer-steps-row"><span>Days hit</span><b>${daysHit} / 7</b></div>
+  </div>`;
+}
 function paintTrainerPanes(data) {
   paintTrainerStrip(data);
   paintTrainerTabs();
+  const stepsHost = document.getElementById('trainerStepsCard');
+  const stepsHTML = trainerStepsCardHTML(data);
+  if (stepsHost) stepsHost.outerHTML = stepsHTML;
+  else { const strip = document.getElementById('tdStrip'); if (strip) strip.insertAdjacentHTML('afterend', stepsHTML); }
   if ($('#tdWeightLists')) $('#tdWeightLists').innerHTML = trainerWeightHTML(data) + trainerBodyFatHTML(data);
   if ($('#tdMealsPane')) $('#tdMealsPane').innerHTML = trainerMealPlanHTML(data);
   if ($('#tdWorkoutLists')) $('#tdWorkoutLists').innerHTML = trainerConsistencyHTML(data) + trainerPlansHTML(data) + trainerLoggedHTML(data);
@@ -6074,7 +6235,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v75';
+const APP_BUILD = 'peakfit-v76';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

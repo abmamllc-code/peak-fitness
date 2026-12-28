@@ -20,6 +20,7 @@ export default {
     try {
       if (url.pathname === '/api/health' && request.method === 'GET') return json({ ok: true }, 200, request, env);
       if (url.pathname === '/api/login' && request.method === 'POST') return login(request, env);
+      if (url.pathname === '/api/steps' && request.method === 'POST') return handleSteps(request, env, url);
       const user = await userFromRequest(request, env);
       if (!user) return json({ error: 'Sign in again.' }, 401, request, env);
       if (url.pathname === '/api/me' && request.method === 'GET') return json({ user: publicUser(user) }, 200, request, env);
@@ -131,6 +132,11 @@ async function putState(user, request, env) {
   if (!body.data || typeof body.data !== 'object') return json({ error: 'Missing data.' }, 400, request, env);
   const current = await env.DB.prepare('SELECT rev, updated_at, local_date, theme, data_json FROM athlete_state WHERE user_id = ?').bind(user.id).first();
   if (current && current.rev !== baseRev) return json({ conflict: true, state: stateFromRow(current) }, 409, request, env);
+  if (current) {
+    let storedData = {};
+    try { storedData = JSON.parse(current.data_json); } catch (_) {}
+    body.data.steps = mergeSteps(storedData.steps, body.data.steps);
+  }
   const rev = current ? current.rev + 1 : 1;
   const updatedAt = new Date().toISOString();
   const dataJson = JSON.stringify(body.data);
@@ -261,6 +267,169 @@ async function deletePhoto(user, url, env, request) {
   if (existing.owner !== owner) return json({ error: 'That photo belongs to someone else.' }, 403, request, env);
   await env.DB.prepare('DELETE FROM progress_photos WHERE id = ? AND owner = ?').bind(id, owner).run();
   return json({ ok: true }, 200, request, env);
+}
+
+function londonToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/London' }).format(new Date());
+}
+
+function isValidDate(str) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(str)) return false;
+  const [y, m, d] = str.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function weekTotalForDate(steps, dateStr) {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  const dow = dt.getUTCDay() || 7;
+  const mon = new Date(dt);
+  mon.setUTCDate(mon.getUTCDate() - dow + 1);
+  let total = 0;
+  for (let i = 0; i < 7; i++) {
+    const day = new Date(mon);
+    day.setUTCDate(day.getUTCDate() + i);
+    const key = day.toISOString().slice(0, 10);
+    total += (steps[key] || 0);
+  }
+  return total;
+}
+
+function sanitizeSteps(raw) {
+  if (raw == null) return { ok: false, error: 'Missing steps.' };
+  if (typeof raw === 'number') {
+    if (!isFinite(raw) || raw < 0) return { ok: false, error: 'Invalid step count.' };
+    const v = Math.round(raw);
+    if (v > 200000) return { ok: false, error: 'Step count too large.' };
+    return { ok: true, value: v };
+  }
+  let s = String(raw).replace(/,/g, '').trim();
+  const parts = s.split(/[\n\r\s]+/).filter(Boolean);
+  if (parts.length > 1) {
+    let sum = 0;
+    for (const p of parts) {
+      const n = Number(p);
+      if (!isFinite(n) || n < 0) return { ok: false, error: 'Invalid step count.' };
+      sum += n;
+    }
+    const v = Math.round(sum);
+    if (v > 200000) return { ok: false, error: 'Step count too large.' };
+    return { ok: true, value: Math.max(0, v) };
+  }
+  const n = Number(s);
+  if (!isFinite(n) || n < 0) return { ok: false, error: 'Invalid step count.' };
+  const v = Math.round(n);
+  if (v > 200000) return { ok: false, error: 'Step count too large.' };
+  return { ok: true, value: v };
+}
+
+function resolveAthlete(raw) {
+  if (!raw) return null;
+  const a = String(raw).trim().toLowerCase();
+  if (a === 'adnan') return { userId: 'adnan', display: 'adnan' };
+  if (a === 'ali' || a === 'adam') return { userId: 'adam', display: 'ali' };
+  return null;
+}
+
+async function parseStepsBody(request, url) {
+  const ct = (request.headers.get('Content-Type') || '').toLowerCase();
+  let bodyFields = {};
+  const rawText = await request.text();
+  if (rawText && rawText.length <= 50000) {
+    try {
+      bodyFields = JSON.parse(rawText);
+    } catch (_) {
+      if (ct.includes('urlencoded') || ct.includes('multipart') || rawText.includes('=')) {
+        try {
+          const params = new URLSearchParams(rawText);
+          for (const [k, v] of params) bodyFields[k] = v;
+        } catch (_2) {}
+      }
+    }
+  }
+  const athlete = bodyFields.athlete || url.searchParams.get('athlete') || '';
+  const steps = bodyFields.steps != null ? bodyFields.steps : url.searchParams.get('steps');
+  const date = bodyFields.date != null ? bodyFields.date : url.searchParams.get('date');
+  const days = Array.isArray(bodyFields.days) ? bodyFields.days : null;
+  return { athlete, steps, date, days };
+}
+
+async function handleSteps(request, env, url) {
+  const input = await parseStepsBody(request, url);
+  const athleteInfo = resolveAthlete(input.athlete);
+  if (!athleteInfo) return json({ ok: false, error: 'Unknown athlete.' }, 400, request, env);
+  const { userId, display } = athleteInfo;
+
+  let entries = [];
+  if (input.days && input.days.length > 0) {
+    for (const entry of input.days) {
+      if (!entry || typeof entry !== 'object') return json({ ok: false, error: 'Invalid entry in days.' }, 400, request, env);
+      const stepResult = sanitizeSteps(entry.steps);
+      if (!stepResult.ok) return json({ ok: false, error: stepResult.error }, 400, request, env);
+      const dateStr = entry.date ? String(entry.date) : londonToday();
+      if (!isValidDate(dateStr)) return json({ ok: false, error: 'Invalid date: ' + dateStr }, 400, request, env);
+      entries.push({ date: dateStr, steps: stepResult.value });
+    }
+  } else {
+    const stepResult = sanitizeSteps(input.steps);
+    if (!stepResult.ok) return json({ ok: false, error: stepResult.error }, 400, request, env);
+    const dateStr = input.date ? String(input.date) : londonToday();
+    if (!isValidDate(dateStr)) return json({ ok: false, error: 'Invalid date: ' + dateStr }, 400, request, env);
+    entries.push({ date: dateStr, steps: stepResult.value });
+  }
+
+  const maxRetries = 3;
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    const row = await env.DB.prepare('SELECT rev, updated_at, local_date, theme, data_json FROM athlete_state WHERE user_id = ?').bind(userId).first();
+    let data = {};
+    let rev, localDate, theme;
+    if (row) {
+      try { data = JSON.parse(row.data_json); } catch (_) { data = {}; }
+      rev = row.rev;
+      localDate = row.local_date || '';
+      theme = row.theme || 'dark';
+    }
+    if (!data.steps || typeof data.steps !== 'object') data.steps = {};
+    for (const e of entries) {
+      data.steps[e.date] = e.steps;
+    }
+    const updatedAt = new Date().toISOString();
+    const dataJson = JSON.stringify(data);
+    if (row) {
+      const nextRev = rev + 1;
+      const result = await env.DB.prepare('UPDATE athlete_state SET rev = ?, updated_at = ?, data_json = ? WHERE user_id = ? AND rev = ?')
+        .bind(nextRev, updatedAt, dataJson, userId, rev).run();
+      if (!result.meta.changes) continue;
+      const lastEntry = entries[entries.length - 1];
+      return json({ ok: true, athlete: display, date: lastEntry.date, steps: lastEntry.steps, weeklyTotal: weekTotalForDate(data.steps, lastEntry.date), weeklyGoal: 70000, dailyGoal: 10000, rev: nextRev }, 200, request, env);
+    } else {
+      await env.DB.prepare('INSERT INTO athlete_state (user_id, rev, updated_at, local_date, theme, data_json) VALUES (?, ?, ?, ?, ?, ?)')
+        .bind(userId, 1, updatedAt, '', 'dark', dataJson).run();
+      const lastEntry = entries[entries.length - 1];
+      return json({ ok: true, athlete: display, date: lastEntry.date, steps: lastEntry.steps, weeklyTotal: weekTotalForDate(data.steps, lastEntry.date), weeklyGoal: 70000, dailyGoal: 10000, rev: 1 }, 200, request, env);
+    }
+  }
+  return json({ ok: false, error: 'Busy, try again.' }, 409, request, env);
+}
+
+function mergeSteps(existing, incoming) {
+  const merged = {};
+  if (existing && typeof existing === 'object') {
+    Object.keys(existing).forEach(k => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k)) merged[k] = existing[k];
+    });
+  }
+  if (incoming && typeof incoming === 'object') {
+    Object.keys(incoming).forEach(k => {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k)) {
+        const iv = Number(incoming[k]) || 0;
+        const ev = merged[k] || 0;
+        merged[k] = iv >= ev ? iv : ev;
+      }
+    });
+  }
+  return merged;
 }
 
 function stateFromRow(row) {
