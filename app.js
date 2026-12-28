@@ -1633,6 +1633,7 @@ function finishSession() {
   gymGuideEx = null;
   grant('workout:' + today(), 100);
   stopRest(); save(); render(); window.scrollTo({ top: 0 });
+  immediatePush();
 }
 function renderGym() {
   const date = U.gymDate;
@@ -3369,9 +3370,10 @@ function renderProgressCalendar() {
     ${photoCardHTML()}`;
 }
 function renderCompete() {
-  const adnanData = STORE.profiles.adnan && STORE.profiles.adnan.data ? normalizeAthlete(STORE.profiles.adnan.data) : blank();
-  const aliRaw = STORE.profiles.ali && STORE.profiles.ali.data ? normalizeAthlete(STORE.profiles.ali.data) : blank();
-  const aliData = overlayAliProgramme(aliRaw);
+  const adnanSrc = (COMPETE_DATA && COMPETE_DATA.adnan) || (STORE.profiles.adnan && STORE.profiles.adnan.data) || {};
+  const aliSrc = (COMPETE_DATA && COMPETE_DATA.ali) || (STORE.profiles.ali && STORE.profiles.ali.data) || {};
+  const adnanData = normalizeAthlete(adnanSrc);
+  const aliData = overlayAliProgramme(normalizeAthlete(aliSrc));
   const viewerLb = useLb();
   const kgToViewer = kg => viewerLb ? Math.round(kg * LB_PER_KG) : Math.round(kg);
   const vu = viewerLb ? 'lbs' : 'kg';
@@ -3741,7 +3743,7 @@ views.addEventListener('click', e => {
     case 'session-finish': {
       e.stopPropagation();
       const w = ensureWorkout(today()); w.end = Date.now(); w.dur = w.end - (w.start || w.end); grant('workout:' + today(), 100); stopRest();
-      commit(); toast(`Workout saved, ${Math.max(1, Math.round(w.dur / 60000))} min`, { undo: () => { delete w.end; delete w.dur; commit(); } }); break;
+      commit(); immediatePush(); toast(`Workout saved, ${Math.max(1, Math.round(w.dur / 60000))} min`, { undo: () => { delete w.end; delete w.dur; commit(); } }); break;
     }
     case 'cycle': { realign(a.dataset.day); commit(); toast(`Today is ${DAYNAME[a.dataset.day]} day`); break; }
     case 'tpl-edit': U.tplEdit = a.dataset.k; U.open.delete('card-session'); render(); window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' }); break;
@@ -4903,6 +4905,17 @@ function showWho(opts) {
   document.body.classList.remove('gate-wait');
   root.hidden = false;
 }
+async function autoLogin(id) {
+  const username = id === 'ismail' ? 'ismail' : (id === 'ali' ? 'ali' : id);
+  if (!SYNC || !navigator.onLine) return;
+  const data = await api('/api/login', { method: 'POST', body: { username } });
+  if (!data || !data.token || !data.user) return;
+  localStorage.setItem('peakfit.sync.token', data.token);
+  SYNC_USER = data.user;
+  if (data.user.role === 'trainer') { renderTrainer(); return; }
+  reconcile();
+  syncAthletePhotos();
+}
 function chooseProfile(id) {
   const next = STORE.profiles[id]; if (!next) return;
   if (ACTIVE && ACTIVE !== id && STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].role === 'athlete') {
@@ -4925,6 +4938,7 @@ function chooseProfile(id) {
     persistStore();
     paintProfile();
     renderTrainer();
+    if (SYNC) autoLogin(id);
     return;
   }
   document.body.classList.remove('is-trainer');
@@ -4938,16 +4952,29 @@ function chooseProfile(id) {
   U.gymDate = today();
   setTab('gym', true);
   paintStrength();
+  if (SYNC) autoLogin(id);
 }
 function askSwitch() {
-  if (SYNC) showSignIn({ cancel: true });
-  else showWho({ cancel: true });
+  showWho({ cancel: true });
 }
 var SYNC = null, SYNC_USER = null, syncing = false, syncTimer = null;
+var COMPETE_DATA = null;
 function setSyncStatus(text) {
-  const note = $('#syncNote'); if (!note || !SYNC) return;
+  if (!SYNC) return;
+  let note = $('#syncNote');
+  if (!note) {
+    note = document.createElement('span');
+    note.className = 'sync-note';
+    note.id = 'syncNote';
+    const bar = $('.topbar');
+    if (bar) bar.appendChild(note);
+  }
+  const synced = text === 'Synced';
+  const offline = text && text.includes('Offline');
   note.hidden = !text;
+  note.className = 'sync-note' + (synced ? ' sync-ok' : '') + (offline ? ' sync-off' : '');
   note.textContent = text || '';
+  if (synced) { clearTimeout(note._fadeTimer); note._fadeTimer = setTimeout(() => { note.hidden = true; }, 3000); }
 }
 function syncToken() { return localStorage.getItem('peakfit.sync.token') || ''; }
 async function api(path, opts) {
@@ -4974,10 +5001,10 @@ function showSignIn(opts) {
   if (cancel) cancel.hidden = !(opts && opts.cancel && STORE.picked);
   const err = $('#signInErr'); if (err) err.textContent = '';
 }
-async function signIn(username, pin) {
+async function signIn(username) {
   const err = $('#signInErr');
   if (err) err.textContent = '';
-  const data = await api('/api/login', { method: 'POST', body: { username, pin } });
+  const data = await api('/api/login', { method: 'POST', body: { username } });
   if (!data || !data.token || !data.user) {
     if (err) err.textContent = (data && data.error) || 'Can’t reach the server. You can keep using the phone offline after you have signed in once.';
     return;
@@ -5007,7 +5034,9 @@ async function enterAccount(user) {
     return;
   }
   const localId = user.id === 'adam' ? 'ali' : user.id;
-  if (STORE.profiles[localId] && !STORE.profiles[localId].hidden) chooseProfile(localId);
+  if (!STORE.picked || ACTIVE !== localId) {
+    if (STORE.profiles[localId] && !STORE.profiles[localId].hidden) chooseProfile(localId);
+  }
   await reconcile();
   await syncAthletePhotos();
 }
@@ -5018,24 +5047,89 @@ async function reconcile() {
   const remote = await api('/api/state');
   if (!remote || remote.error) { setSyncStatus('Offline. Saved on this phone'); return; }
   const local = STORE.profiles[ACTIVE];
-  if (!remote.state) { await pushState(0, true); await syncAthletePhotos(); return; }
+  if (!remote.state) { await pushState(0, true); pullCompete(); return; }
   const localAt = Date.parse(local.updatedAt || 0) || 0;
   const remoteAt = Date.parse(remote.state.updatedAt || 0) || 0;
-  if (remoteAt > localAt) { applyRemote(remote.state); setSyncStatus('Synced'); await syncAthletePhotos(); return; }
+  const localData = local.data || {};
+  const remoteData = remote.state.data || {};
+  const hasLocal = hasAthleteData(localData);
+  const hasRemote = hasAthleteData(remoteData);
+  if (remoteAt > localAt) {
+    if (hasLocal && hasRemote) {
+      const merged = mergeAthleteData(localData, remoteData);
+      const mergedJson = JSON.stringify(merged);
+      const remoteJson = JSON.stringify(remoteData);
+      syncing = true;
+      S = normalizeAthlete(merged);
+      local.data = S;
+      local.updatedAt = remote.state.updatedAt || local.updatedAt;
+      local.syncRev = remote.state.rev || 0;
+      if (remote.state.theme) { local.theme = remote.state.theme; applyTheme(remote.state.theme, false); }
+      persistStore();
+      deferOrRender();
+      syncing = false;
+      if (mergedJson !== remoteJson) await pushState(remote.state.rev, true);
+    } else {
+      applyRemote(remote.state);
+    }
+    setSyncStatus('Synced');
+    pullCompete();
+    return;
+  }
+  if (hasRemote && hasLocal) {
+    const merged = mergeAthleteData(localData, remoteData);
+    syncing = true;
+    S = normalizeAthlete(merged);
+    local.data = S;
+    local.updatedAt = new Date().toISOString();
+    persistStore();
+    deferOrRender();
+    syncing = false;
+  }
   await pushState(remote.state.rev, true);
-  await syncAthletePhotos();
+  pullCompete();
+}
+function hasAthleteData(d) {
+  if (!d || typeof d !== 'object') return false;
+  if (Object.keys(d.workouts || {}).length > 0) return true;
+  if (Array.isArray(d.bodyweight) && d.bodyweight.length > 0) return true;
+  if (Array.isArray(d.bmi) && d.bmi.length > 0) return true;
+  if (Array.isArray(d.bodyFat) && d.bodyFat.length > 0) return true;
+  if (Array.isArray(d.saved) && d.saved.length > 0) return true;
+  if (d.measure && Object.keys(d.measure).some(k => Array.isArray(d.measure[k]) && d.measure[k].length > 0)) return true;
+  if (d.days && Object.keys(d.days).some(dt => { const m = d.days[dt] && d.days[dt].meals; return Array.isArray(m) && m.some(x => x && x.done); })) return true;
+  return false;
+}
+function isUserTyping() {
+  const ae = document.activeElement;
+  return ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
+}
+let deferredRender = null;
+function deferOrRender() {
+  if (isUserTyping()) {
+    clearTimeout(deferredRender);
+    deferredRender = setTimeout(() => { if (!isUserTyping()) { render(); paintStrength(); } }, 800);
+  } else {
+    render();
+    paintStrength();
+  }
 }
 function applyRemote(state) {
   syncing = true;
-  S = normalizeAthlete(state.data || {});
+  const remoteData = state.data || {};
+  const localData = (STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].data) || {};
+  const hasLocal = hasAthleteData(localData);
+  const hasRemote = hasAthleteData(remoteData);
+  if (hasLocal && hasRemote) S = normalizeAthlete(mergeAthleteData(localData, remoteData));
+  else if (hasRemote) S = normalizeAthlete(remoteData);
+  else S = normalizeAthlete(localData);
   const p = STORE.profiles[ACTIVE];
   p.data = S;
   p.updatedAt = state.updatedAt || p.updatedAt;
   p.syncRev = state.rev || 0;
   if (state.theme) { p.theme = state.theme; applyTheme(state.theme, false); }
   persistStore();
-  render();
-  paintStrength();
+  deferOrRender();
   syncing = false;
 }
 async function pushState(baseRev, retry) {
@@ -5060,7 +5154,87 @@ async function pushState(baseRev, retry) {
 function scheduleSync() {
   if (!SYNC || !SYNC_USER || SYNC_USER.role !== 'athlete' || syncing) return;
   clearTimeout(syncTimer);
-  syncTimer = setTimeout(() => { const rev = (STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].syncRev) || 0; pushState(rev, true); }, 1200);
+  syncTimer = setTimeout(() => { const rev = (STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].syncRev) || 0; pushState(rev, true); }, 1500);
+}
+function immediatePush() {
+  if (!SYNC || !SYNC_USER || SYNC_USER.role !== 'athlete' || syncing) return;
+  clearTimeout(syncTimer);
+  const rev = (STORE.profiles[ACTIVE] && STORE.profiles[ACTIVE].syncRev) || 0;
+  pushState(rev, true);
+}
+function mergeAthleteData(local, remote) {
+  if (!local || typeof local !== 'object') return remote || {};
+  if (!remote || typeof remote !== 'object') return local;
+  const out = JSON.parse(JSON.stringify(local));
+  const rd = remote.days && typeof remote.days === 'object' ? remote.days : {};
+  Object.keys(rd).forEach(d => {
+    if (!out.days[d]) { out.days[d] = rd[d]; return; }
+    const lm = Array.isArray(out.days[d].meals) ? out.days[d].meals : [];
+    const rm = Array.isArray(rd[d].meals) ? rd[d].meals : [];
+    if (rm.length && !lm.length) out.days[d].meals = rm;
+    else if (rm.length && lm.length) {
+      out.days[d].meals = lm.map(m => {
+        if (m && m.done) return m;
+        const hit = rm.find(x => x && x.tag === m.tag);
+        return hit && hit.done ? hit : m;
+      });
+    }
+  });
+  const rw = remote.workouts && typeof remote.workouts === 'object' ? remote.workouts : {};
+  Object.keys(rw).forEach(d => {
+    if (!out.workouts[d]) { out.workouts[d] = rw[d]; return; }
+    const le = out.workouts[d].exercises || [];
+    const re = rw[d].exercises || [];
+    if (re.length > le.length) out.workouts[d].exercises = re;
+    if (rw[d].end && !out.workouts[d].end) out.workouts[d].end = rw[d].end;
+    if (rw[d].start && !out.workouts[d].start) out.workouts[d].start = rw[d].start;
+    if (Array.isArray(rw[d].prs) && (!out.workouts[d].prs || rw[d].prs.length > out.workouts[d].prs.length)) out.workouts[d].prs = rw[d].prs;
+  });
+  const rbw = Array.isArray(remote.bodyweight) ? remote.bodyweight : [];
+  const lbw = Array.isArray(out.bodyweight) ? out.bodyweight : [];
+  const bwMap = new Map(lbw.map(b => [b.date, b]));
+  rbw.forEach(b => { if (b && b.date && !bwMap.has(b.date)) lbw.push(b); });
+  out.bodyweight = lbw;
+  const rbmi = Array.isArray(remote.bmi) ? remote.bmi : [];
+  const lbmi = Array.isArray(out.bmi) ? out.bmi : [];
+  const bmiMap = new Map(lbmi.map(b => [b.date, b]));
+  rbmi.forEach(b => { if (b && b.date && !bmiMap.has(b.date)) lbmi.push(b); });
+  out.bmi = lbmi;
+  const rbf = Array.isArray(remote.bodyFat) ? remote.bodyFat : [];
+  const lbf = Array.isArray(out.bodyFat) ? out.bodyFat : [];
+  const bfMap = new Map(lbf.map(b => [b.date, b]));
+  rbf.forEach(b => { if (b && b.date && !bfMap.has(b.date)) lbf.push(b); });
+  out.bodyFat = lbf;
+  const rSaved = Array.isArray(remote.saved) ? remote.saved : [];
+  const lSaved = Array.isArray(out.saved) ? out.saved : [];
+  const savedIds = new Set(lSaved.map(w => w.id));
+  rSaved.forEach(w => { if (w && w.id && !savedIds.has(w.id)) lSaved.push(w); });
+  out.saved = lSaved;
+  if (remote.heightCm && !out.heightCm) out.heightCm = remote.heightCm;
+  if (remote.measure && typeof remote.measure === 'object') {
+    out.measure = out.measure || {};
+    Object.keys(remote.measure).forEach(k => {
+      const rv = remote.measure[k], lv = out.measure[k];
+      if (Array.isArray(rv) && (!Array.isArray(lv) || !lv.length)) out.measure[k] = rv;
+      else if (Array.isArray(rv) && Array.isArray(lv)) {
+        const lMap = new Map(lv.map(r => [r.date, r]));
+        rv.forEach(r => { if (r && r.date && !lMap.has(r.date)) lv.push(r); });
+      }
+    });
+  }
+  if (remote.gym && remote.gym.routines && !out.gym.routines) out.gym.routines = remote.gym.routines;
+  return out;
+}
+async function pullCompete() {
+  if (!SYNC || !SYNC_USER || SYNC_USER.role !== 'athlete' || !navigator.onLine) return;
+  const data = await api('/api/compete');
+  if (!data || !data.athletes) return;
+  COMPETE_DATA = {};
+  data.athletes.forEach(a => {
+    if (a.id === 'adnan') COMPETE_DATA.adnan = a.data || null;
+    if (a.id === 'ali') COMPETE_DATA.ali = a.data || null;
+  });
+  if (U.tab === 'progress' && U.progressSub === 'compete') renderProgress();
 }
 function dayTitle(day) { return DAYNAME[day] || day || 'Workout'; }
 function prettyDate(iso) {
@@ -5646,27 +5820,44 @@ async function initSync() {
     return;
   }
   SYNC = { workerUrl: String(cfg.workerUrl).replace(/\/$/, '') };
-  window.addEventListener('online', () => {
-    if (SYNC_USER && SYNC_USER.role === 'athlete') reconcile();
-    if (SYNC_USER && SYNC_USER.role === 'trainer') loadRoster();
-  });
+  const autoPull = () => {
+    if (document.hidden || !navigator.onLine) return;
+    if (!SYNC_USER) return;
+    if (SYNC_USER.role === 'athlete') { reconcile(); syncAthletePhotos(); }
+    if (SYNC_USER.role === 'trainer') loadRoster().then(() => paintTrainerPhotos(TRAINER_WHO)).catch(() => {});
+  };
+  window.addEventListener('online', autoPull);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) autoPull(); });
+  window.addEventListener('focus', autoPull);
+  setInterval(autoPull, 25000);
   const token = syncToken();
   if (token && !navigator.onLine) {
-    if (!rememberOffline() && !STORE.picked) showSignIn();
+    if (!rememberOffline() && !STORE.picked) showWho();
     return;
   }
   if (token && navigator.onLine) {
     const me = await api('/api/me');
-    if (me && me.user) { await enterAccount(me.user); return; }
-    if (me && me.status === 401) localStorage.removeItem('peakfit.sync.token');
+    if (me && me.user) {
+      if (STORE.picked && ACTIVE && me.user.id !== ACTIVE && me.user.role !== 'trainer') {
+        await autoLogin(ACTIVE);
+      } else {
+        await enterAccount(me.user);
+      }
+      return;
+    }
+    if (me && me.status === 401) {
+      localStorage.removeItem('peakfit.sync.token');
+      if (STORE.picked && ACTIVE) { await autoLogin(ACTIVE); return; }
+    }
     else if (rememberOffline()) return;
   }
-  if (!STORE.picked) showSignIn();
+  if (!token && STORE.picked && ACTIVE) { await autoLogin(ACTIVE); return; }
+  if (!STORE.picked) showWho();
 }
 $('#signInForm').addEventListener('submit', e => {
   e.preventDefault();
   const fd = new FormData(e.target);
-  signIn(String(fd.get('username') || ''), String(fd.get('pin') || ''));
+  signIn(String(fd.get('username') || ''));
 });
 $('#signOutBtn').addEventListener('click', () => {
   const token = syncToken();
@@ -5883,7 +6074,7 @@ $('#photos').addEventListener('change', e => {
   const side = e.target.closest('[data-photo-side]');
   if (side) { PHOTO_UI[side.dataset.photoSide] = side.value; paintPhotos(); }
 });
-const APP_BUILD = 'peakfit-v73';
+const APP_BUILD = 'peakfit-v74';
 let UPDATE_REG = null;
 let UPDATE_STATUS = "You're up to date";
 let updateReloading = false;

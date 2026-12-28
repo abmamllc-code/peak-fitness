@@ -1,12 +1,11 @@
 /**
- * PEAK Fitness sync. Username + PIN for Adnan, Ali and Ismail.
- * Pins come from Worker secrets (ADNAN_PIN, ADAM_PIN, ISMAIL_PIN) and are stored hashed.
+ * PEAK Fitness sync. PIN-free sync for Adnan, Ali and Ismail.
  */
 
 const USERS = [
-  { id: 'adnan', name: 'Adnan', role: 'athlete', env: 'ADNAN_PIN' },
-  { id: 'adam', name: 'Ali', role: 'athlete', env: 'ADAM_PIN' },
-  { id: 'ismail', name: 'Ismail', role: 'trainer', env: 'ISMAIL_PIN' },
+  { id: 'adnan', name: 'Adnan', role: 'athlete' },
+  { id: 'adam', name: 'Ali', role: 'athlete' },
+  { id: 'ismail', name: 'Ismail', role: 'trainer' },
 ];
 const SESSION_DAYS = 30;
 const PBKDF2_ITERS = 100000;
@@ -28,6 +27,7 @@ export default {
       if (url.pathname === '/api/state' && request.method === 'GET') return getState(user, env, request);
       if (url.pathname === '/api/state' && request.method === 'PUT') return putState(user, request, env);
       if (url.pathname === '/api/roster' && request.method === 'GET') return roster(user, env, request);
+      if (url.pathname === '/api/compete' && request.method === 'GET') return compete(user, env, request);
       if (url.pathname === '/api/photos' && request.method === 'GET') return listPhotos(user, url, env, request);
       if (url.pathname === '/api/photos/file' && request.method === 'GET') return getPhoto(user, url, env, request);
       if (url.pathname === '/api/photos' && request.method === 'PUT') return putPhoto(user, request, env);
@@ -73,17 +73,13 @@ function publicUser(user) {
 
 async function ensureUsers(env) {
   for (const spec of USERS) {
-    const pin = String(env[spec.env] || '');
-    if (!/^\d{4,12}$/.test(pin)) continue;
     const existing = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(spec.id).first();
     if (existing) {
       await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(spec.name, spec.id).run();
       continue;
     }
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const hash = await hashPin(pin, salt);
     await env.DB.prepare('INSERT INTO users (id, username, name, role, pin_hash, pin_salt, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .bind(spec.id, spec.id, spec.name, spec.role, hash, toHex(salt), new Date().toISOString()).run();
+      .bind(spec.id, spec.id, spec.name, spec.role, 'pinless', 'pinless', new Date().toISOString()).run();
   }
 }
 
@@ -92,16 +88,9 @@ async function login(request, env) {
   const body = await readJson(request);
   const typed = String(body.username || '').trim().toLowerCase();
   const username = typed === 'ali' ? 'adam' : typed;
-  const pin = String(body.pin || '');
-  if (!username || !pin) return json({ error: 'Enter your name and PIN.' }, 400, request, env);
-  if (await lockedOut(env, username)) return json({ error: 'Too many tries. Wait 15 minutes.' }, 429, request, env);
+  if (!username) return json({ error: 'Enter your name.' }, 400, request, env);
   const user = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-  const salt = user ? fromHex(user.pin_salt) : new Uint8Array(16);
-  const hash = await hashPin(pin, salt);
-  if (!user || !safeEqual(hash, user.pin_hash)) {
-    await env.DB.prepare('INSERT INTO login_attempts (username, attempted_at) VALUES (?, ?)').bind(username, new Date().toISOString()).run();
-    return json({ error: 'Wrong username or PIN.' }, 401, request, env);
-  }
+  if (!user) return json({ error: 'Unknown user.' }, 404, request, env);
   await env.DB.prepare('DELETE FROM login_attempts WHERE username = ?').bind(username).run();
   const token = toHex(crypto.getRandomValues(new Uint8Array(32)));
   const expires = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString();
@@ -161,6 +150,20 @@ async function roster(user, env, request) {
   if (user.role !== 'trainer') return json({ error: 'Trainer only.' }, 403, request, env);
   const rows = await env.DB.prepare(`SELECT users.id, users.name, athlete_state.updated_at, athlete_state.local_date, athlete_state.data_json
     FROM users LEFT JOIN athlete_state ON athlete_state.user_id = users.id
+    WHERE users.id = 'adnan'`).all();
+  const athletes = (rows.results || []).map(row => {
+    let data = {};
+    try { data = row.data_json ? JSON.parse(row.data_json) : {}; } catch (_) {}
+    const summary = summarize(data, row.local_date || '');
+    return { id: row.id, name: row.name, updatedAt: row.updated_at || null, data, ...summary };
+  });
+  return json({ athletes }, 200, request, env);
+}
+
+async function compete(user, env, request) {
+  if (user.role !== 'athlete') return json({ error: 'Athletes only.' }, 403, request, env);
+  const rows = await env.DB.prepare(`SELECT users.id, users.name, athlete_state.updated_at, athlete_state.local_date, athlete_state.data_json
+    FROM users LEFT JOIN athlete_state ON athlete_state.user_id = users.id
     WHERE users.id = 'adnan' OR users.id = 'adam'`).all();
   const athletes = (rows.results || []).map(row => {
     let data = {};
@@ -192,7 +195,6 @@ function photoOwnerFromId(id, profile) {
 function requestedAthlete(user, url) {
   if (user.role === 'trainer') {
     const asked = String(url.searchParams.get('athlete') || '');
-    if (asked === 'adam' || asked === 'ali') return 'ali';
     if (asked === 'adnan') return 'adnan';
     return '';
   }

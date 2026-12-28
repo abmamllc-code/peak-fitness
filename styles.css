@@ -165,7 +165,9 @@ h1,h2,h3{font-weight:700;letter-spacing:-.02em;margin:0}
 .sign-go{width:100%;min-height:52px;font-size:17px;font-weight:700}
 .sign-out{width:100%;min-height:52px;margin-top:8px}
 .sign-err{min-height:1.2em;color:var(--down);font-weight:600}
-.sync-note{display:block;font-size:12px;font-weight:600;color:var(--text-faint)}
+.sync-note{position:absolute;bottom:2px;left:50%;transform:translateX(-50%);font-size:9px;font-weight:500;letter-spacing:.02em;color:var(--text-faint);opacity:.6;white-space:nowrap;pointer-events:none;transition:opacity .3s ease}
+.sync-note.sync-ok{color:#4ade80;opacity:.5}
+.sync-note.sync-off{color:var(--text-muted);opacity:.4}
 .sync-note[hidden]{display:none}
 body.is-trainer .views,body.is-trainer .tabbar,body.is-trainer .tick,body.is-trainer .restbar{display:none}
 body.gate-wait .app{visibility:hidden}
