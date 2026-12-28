@@ -947,7 +947,7 @@ body.guiding .views{padding-top:0}
 
 /* ---------- Live workout ---------- */
 .live-log{padding-bottom:12px}
-.live-head{position:sticky;top:0;z-index:18;margin:0 -16px 14px;padding:10px 16px 12px;
+.live-head{position:sticky;top:0;z-index:18;margin:0 -16px 14px;padding:calc(var(--sat) + 10px) 16px 12px;
   background:rgba(0,0,0,0.92);
   -webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);
   border-bottom:1px solid var(--line)}
@@ -1091,11 +1091,11 @@ html.theme-fade .brand-name{transition:color 300ms ease-in-out!important}
 /* ---- Exercise Detail Sheet ---- */
 .ex-detail{position:fixed;inset:0;z-index:97;overflow:auto;background:#000;color:#fff;-webkit-overflow-scrolling:touch}
 .ex-detail[hidden]{display:none}
-.ex-detail-in{max-width:520px;margin:0 auto;padding:calc(var(--sat) + 0px) 0 calc(var(--sab) + 32px)}
-.ex-detail-top{display:flex;align-items:center;min-height:44px;padding:0 16px;position:sticky;top:0;z-index:2;background:#000}
+.ex-detail-in{max-width:520px;margin:0 auto;padding:0 0 calc(var(--sab) + 32px)}
+.ex-detail-top{display:flex;align-items:center;min-height:calc(44px + var(--sat));padding:var(--sat) 16px 0;position:sticky;top:0;z-index:2;background:#000}
 .ex-detail-back{width:34px;height:34px;border-radius:999px;background:#1C1C1E;color:#fff;font-size:17px;font-weight:600;display:grid;place-items:center;border:0}
 .ex-detail-title{flex:1;text-align:center;font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ex-detail-tabs{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 16px;position:sticky;top:44px;z-index:2;background:#000}
+.ex-detail-tabs{display:flex;gap:0;border-bottom:1px solid var(--line);padding:0 16px;position:sticky;top:calc(44px + var(--sat));z-index:2;background:#000}
 .ex-detail-tabs button{flex:1;padding:10px 0 8px;font-size:14px;font-weight:600;color:var(--text-faint);border:0;border-bottom:2px solid transparent;background:none;transition:color .15s,border-color .15s}
 .ex-detail-tabs button.on{color:var(--gold);border-bottom-color:var(--gold)}
 .exd-pills{display:flex;gap:6px;padding:16px 16px 8px;overflow-x:auto}
