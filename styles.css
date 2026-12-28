@@ -1308,6 +1308,50 @@ body.live-open .live-head{top:0;margin-top:0}
 .lift-diff.a-lead{color:var(--gold)}
 .lift-diff.b-lead{color:#5E5CE6}
 
+/* ---------- Steps ---------- */
+.steps-card{display:flex;flex-direction:column;gap:8px;width:100%;padding:16px;border-radius:16px;background:var(--bg-elev);border:1px solid var(--line);margin-bottom:14px;text-align:left;color:inherit;transition:transform 160ms var(--ease)}
+.steps-card:active{transform:scale(.97)}
+.steps-card-head{display:flex;align-items:center;gap:10px}
+.steps-card-icon{width:32px;height:32px;border-radius:8px;background:color-mix(in srgb,var(--gold) 18%,transparent);display:grid;place-items:center;flex:none}
+.steps-card-icon svg{width:18px;height:18px;fill:none;stroke:var(--gold);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.steps-card-title{flex:1;font-size:15px;font-weight:700}
+.steps-card .chev{width:16px;height:16px;fill:none;stroke:var(--text-faint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.steps-card-today{margin-top:4px}
+.steps-card-val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.steps-card-val small{font-size:13px;color:var(--text-faint);margin-left:4px}
+.steps-card-week{display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:13px;color:var(--text-muted);font-weight:600}
+.steps-card-week-pct{color:var(--text-faint);font-variant-numeric:tabular-nums}
+.steps-bar{height:6px;border-radius:999px;background:var(--bg-hover);overflow:hidden;margin-top:6px}
+.steps-bar-fill{height:100%;border-radius:999px;transition:width 500ms var(--ease)}
+.steps-bar-lg{height:8px;margin:10px 0}
+.steps-big-val{font-size:48px;font-weight:700;letter-spacing:-.04em;line-height:.9;font-variant-numeric:tabular-nums}
+.steps-goal-label{font-size:14px;color:var(--text-faint);margin-top:6px}
+.steps-to-go{font-size:14px;color:var(--text-muted);margin-top:8px;font-weight:600}
+.steps-hit{color:var(--green);font-weight:700}
+.steps-week-row{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.steps-week-total{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums}
+.steps-week-pct{font-size:15px;font-weight:700;color:var(--text-faint);font-variant-numeric:tabular-nums}
+.steps-week-meta{display:flex;justify-content:space-between;margin-top:8px;font-size:13px;color:var(--text-muted);font-weight:600}
+.steps-chart-wrap{display:flex;flex-direction:column}
+.steps-chart-plot{position:relative;height:140px;overflow:hidden}
+.steps-chart-bars{display:flex;gap:6px;align-items:flex-end;height:100%}
+.steps-chart-col{flex:1;border-radius:4px 4px 0 0;min-height:0;transition:height 400ms var(--ease)}
+.steps-chart-days{display:flex;gap:6px;padding-top:6px}
+.steps-chart-label{flex:1;font-size:11px;font-weight:600;color:var(--text-faint);text-align:center}
+.steps-chart-goal{position:absolute;left:0;right:0;border-top:2px dashed var(--text-faint);opacity:.35}
+.steps-chart-goal span{position:absolute;top:-16px;right:4px;font-size:10px;font-weight:600;color:var(--text-faint)}
+.steps-manual-form{display:flex;gap:8px;align-items:center}
+.steps-manual-form .field{flex:1}
+.steps-sync-instructions{margin-top:12px;font-size:13px;color:var(--text-muted);line-height:1.5}
+.steps-sync-instructions p{margin:8px 0}
+.steps-sync-instructions b{color:var(--text);font-weight:600}
+.steps-copy-url{width:100%;margin-top:10px}
+.steps-sync-url{margin-top:8px;font-size:11px;color:var(--text-faint);word-break:normal;overflow-wrap:normal;text-align:center;user-select:all;-webkit-user-select:all}
+.trainer-steps-card{padding:14px 16px;border-radius:14px;background:var(--bg-elev);border:1px solid var(--line);margin:12px 0}
+.trainer-steps-card h2{font-size:13px;font-weight:700;letter-spacing:.10em;text-transform:uppercase;color:var(--text-faint);margin:0 0 10px}
+.trainer-steps-row{display:flex;justify-content:space-between;align-items:center;padding:4px 0;font-size:14px;color:var(--text-muted)}
+.trainer-steps-row b{color:var(--text);font-weight:700;font-variant-numeric:tabular-nums}
+
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   .draw .line{stroke-dashoffset:0}.draw .area{opacity:1}.draw .day-dot{opacity:1}
